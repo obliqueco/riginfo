@@ -6,5 +6,6 @@
 *.exp
 *.o
 *.obj
-/bloodfetch
-/build/bloodfetch-linux-*
+/riginfo
+/build/riginfo-linux-*
+/dist/

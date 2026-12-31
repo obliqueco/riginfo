@@ -1,4 +1,4 @@
-namespace bloodfetch.logo
+namespace riginfo.logo
 
 pub struct Art {
     width: u64 = 0
@@ -84,7 +84,7 @@ priv fn raster(img: image.Image, ascii: bool, color: bool) -> Vec<str> {
     rows
 }
 
-pub fn load(cfg: bloodfetch.Settings, backend: str) -> Option<Art> needs { std.sys.Fs } {
+pub fn load(cfg: riginfo.Settings, backend: str) -> Option<Art> needs { std.sys.Fs } {
     if cfg.mode == "none" || cfg.source == "none" { return .Some(Art {}) }
     let name = if cfg.source == "auto" || cfg.source == "apple" { "macos" } else { cfg.source.clone() }
     if cfg.mode == "classic" {
@@ -126,7 +126,7 @@ pub fn load(cfg: bloodfetch.Settings, backend: str) -> Option<Art> needs { std.s
     .Some(Art { width, rows })
 }
 
-priv fn fits_screen(cfg: bloodfetch.Settings, height: u64) -> bool {
+priv fn fits_screen(cfg: riginfo.Settings, height: u64) -> bool {
     let text = if cfg.text_rows > 0 { cfg.text_rows } else { cfg.modules.len() }
     let rows = if cfg.position == "top" { height + cfg.padding + text }
                else { std.num.max(height, text) }

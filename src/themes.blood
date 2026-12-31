@@ -1,4 +1,4 @@
-namespace bloodfetch
+namespace riginfo
 
 priv fn themes() -> str { "auto,dark,light,blood,catppuccin,nord,tokyo-night,classic" }
 
@@ -32,7 +32,7 @@ priv fn preset(name: str, mut cfg: Settings) -> str {
     ""
 }
 
-namespace bloodfetch.output
+namespace riginfo.output
 
 priv fn icon(key: str) -> str {
     match key {
@@ -63,7 +63,7 @@ priv fn palette(theme: str) -> (u64,u64) {
     }
 }
 
-priv fn tint(cfg: bloodfetch.Settings, step: u64) -> str {
+priv fn tint(cfg: riginfo.Settings, step: u64) -> str {
     if !cfg.color { return "" }
     if cfg.theme.is_empty() { return "\x1b[1;38;5;${cfg.accent}m" }
     let ends = palette(cfg.theme)
@@ -84,7 +84,7 @@ priv fn percent(value: str) -> Option<u64> {
     .Some(n)
 }
 
-priv fn meter(n: u64, cfg: bloodfetch.Settings) -> str {
+priv fn meter(n: u64, cfg: riginfo.Settings) -> str {
     let text = ""
     for i in 0..cfg.bar_width {
         if i*100 < n*cfg.bar_width {

@@ -1,4 +1,4 @@
-namespace bloodfetch.linux
+namespace riginfo.linux
 
 test "release ID, aliases, family fallback and generic logo" {
     assert distro_logo("ID=linuxmint\nID_LIKE=\"ubuntu debian\"") == "mint"

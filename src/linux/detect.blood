@@ -1,4 +1,4 @@
-namespace bloodfetch.linux
+namespace riginfo.linux
 
 priv fn first_word(text: str) -> str {
     let words = text.trim().split(" ")
@@ -15,16 +15,16 @@ priv fn model() -> str needs { std.sys.Fs } {
     fallback(small("/sys/class/dmi/id/board_name"), "unknown")
 }
 
-priv fn disk() -> str needs { bloodfetch.system.Posix } {
+priv fn disk() -> str needs { riginfo.system.Posix } {
     // Both supported 64-bit Linux ABIs begin statfs with type, block
     // size, total blocks, free blocks and unprivileged available blocks.
     let stats = Vec.filled<u64>(64, 0)
-    if bloodfetch.system.Posix.disk_stats(c"/", mut stats) != 0 { return "unknown" }
+    if riginfo.system.Posix.disk_stats(c"/", mut stats) != 0 { return "unknown" }
     let size = stats[1]
     let blocks = stats[2]
     let free = stats[3]
     if size == 0 || free > blocks || blocks > std.u64.MAX / size { return "unknown" }
-    bloodfetch.format.usage_bytes((blocks-free)*size, blocks*size)
+    riginfo.format.usage_bytes((blocks-free)*size, blocks*size)
 }
 
 priv fn capacity(text: str, swap: bool) -> str {
@@ -44,7 +44,7 @@ priv fn capacity(text: str, swap: bool) -> str {
         }
     }
     if !found || total == 0 || free > total || total > std.u64.MAX/1024 { return "unknown" }
-    bloodfetch.format.usage_bytes((total-free)*1024, total*1024)
+    riginfo.format.usage_bytes((total-free)*1024, total*1024)
 }
 
 priv fn cpu_info(data: str, architecture: str) -> str {
@@ -78,11 +78,11 @@ priv fn local_ip(text: str) -> str {
     "offline"
 }
 
-pub fn detect(key: str) -> str needs { std.sys.Fs, std.sys.Env, bloodfetch.system.Posix, std.sys.Process } {
+pub fn detect(key: str) -> str needs { std.sys.Fs, std.sys.Env, riginfo.system.Posix, std.sys.Process } {
     match key {
         "title" => {
             let user = std.sys.Env.var_non_empty("USER") ?? (std.sys.Env.var_non_empty("LOGNAME") ?? account(0))
-            let host = fallback(small("/proc/sys/kernel/hostname"),bloodfetch.system.env("HOSTNAME","unknown"))
+            let host = fallback(small("/proc/sys/kernel/hostname"),riginfo.system.env("HOSTNAME","unknown"))
             "$user@$host"
         },
         "os" => os_name(),
@@ -98,7 +98,7 @@ pub fn detect(key: str) -> str needs { std.sys.Fs, std.sys.Env, bloodfetch.syste
             let parts = small("/proc/uptime").split(".")
             if parts.is_empty() { return "unknown" }
             let seconds = std.num.parse_u64(parts[0]) ?? return "unknown"
-            bloodfetch.format.duration(seconds)
+            riginfo.format.duration(seconds)
         },
         "cpu" => cpu_info(read("/proc/cpuinfo",16777216), arch()),
         "memory" | "swap" => capacity(small("/proc/meminfo"),key == "swap"),

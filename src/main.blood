@@ -1,11 +1,11 @@
-namespace bloodfetch
+namespace riginfo
 
 priv fn defaults() -> str { "title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,shell,terminal" }
 
 priv fn available_keys() -> str { "${defaults()},host,display,wm,packages,swap,localip,font,locale,de,session" }
 
 priv fn usage() -> str {
-    let help = r#"Usage: bloodfetch [options]
+    let help = r#"Usage: riginfo [options]
 
   --preset NAME          minimal, classic, blood, catppuccin, nord, tokyo-night
   --theme NAME           auto, dark, light, classic, blood, catppuccin, nord, tokyo-night
@@ -26,6 +26,7 @@ priv fn usage() -> str {
   --no-color             Disable ANSI styling and graphics
   --no-logo              Hide the logo
   --json                 Only data fields, as a JSON object
+  -V, --version          Print the version
   -h, --help             Show help
 
 Fields: "#
@@ -78,6 +79,7 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
             continue
         }
         match arg {
+            "-V" | "--version" => { std.sys.Stdio.write_out("riginfo 0.1.0\n")?; return "" },
             "-h" | "--help" => { std.sys.Stdio.write_out(usage())?; return "" },
             "--list-logos" => { std.sys.Stdio.write_out("${logo.names()}\n")?; return "" },
             "--theme" | "--preset" | "--logo-quality" | "--logo" | "--logo-type" | "--logo-width" | "--logo-position" | "--logo-padding" |
@@ -89,7 +91,7 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
     }
     if !pending.is_empty() { return "$pending needs a value" }
     let home = system.env("XDG_CONFIG_HOME", expand("~/.config"))
-    let path = expand(flags.get("--config") ?? "$home/bloodfetch/config.jsonc")
+    let path = expand(flags.get("--config") ?? "$home/riginfo/config.jsonc")
     if flags.contains("--no-config") && (flags.contains("--config") || flags.contains("--gen-config")) {
         return "--no-config conflicts with --config and --gen-config"
     }
@@ -97,6 +99,11 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
         if (try generate(path)).is_err() { return "cannot create config (file exists or path is not writable)" }
         std.sys.Stdio.write_out("Created $path\n")?
         return ""
+    }
+    // Keep pre-rename profiles readable. New files always use riginfo.
+    if !flags.contains("--config") && !flags.contains("--no-config") && !std.sys.Fs.exists(path)? {
+        let legacy = "$home/bloodfetch/config.jsonc"
+        if std.sys.Fs.exists(legacy)? { path = legacy }
     }
     let cfg = Settings { modules: defaults().split(",") }
     if !flags.contains("--no-config") && (flags.contains("--config") || std.sys.Fs.exists(path)?) {
@@ -172,7 +179,7 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
 pub fn main() -> u8 fails { std.sys.IoError } {
     provide { std.sys.Host, std.os.Libc, system.Darwin, system.Posix, devices.Registry } {
         let error = run(std.os.args())?
-        if !error.is_empty() { std.sys.Stdio.eprintln("bloodfetch: $error"); return 2 }
+        if !error.is_empty() { std.sys.Stdio.eprintln("riginfo: $error"); return 2 }
         0
     }
 }

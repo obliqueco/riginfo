@@ -1,4 +1,4 @@
-namespace bloodfetch.system
+namespace riginfo.system
 
 priv fn memory() -> str needs { Darwin } {
     let total = number(read_sysctl(c"hw.memsize"), 8)
@@ -15,5 +15,5 @@ priv fn memory() -> str needs { Darwin } {
     if free < speculative || page == 0 { return "unknown" }
     let available = free - speculative + cached
     if available > total / page { return "unknown" }
-    bloodfetch.format.usage_bytes(total - available * page, total)
+    riginfo.format.usage_bytes(total - available * page, total)
 }

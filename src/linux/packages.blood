@@ -1,4 +1,4 @@
-namespace bloodfetch.linux
+namespace riginfo.linux
 
 priv fn package_count(data: str, marker: str) -> u64 {
     // Avoid allocating a string per line in large package databases.

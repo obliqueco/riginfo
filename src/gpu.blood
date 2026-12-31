@@ -1,4 +1,4 @@
-namespace bloodfetch.devices
+namespace riginfo.devices
 
 pub fn gpu() -> str needs { Registry } {
     let device = find_device(c"IOAccelerator")

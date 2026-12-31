@@ -1,4 +1,4 @@
-namespace bloodfetch.linux
+namespace riginfo.linux
 
 priv fn gpu() -> str needs { std.sys.Fs } {
     let cards = std.sys.Fs.list("/sys/class/drm") ?? return "unavailable"

@@ -1,4 +1,4 @@
-namespace bloodfetch.devices
+namespace riginfo.devices
 
 pub fn product() -> str needs { Registry } {
     let entry = Registry.path(0, c"IODeviceTree:/product")

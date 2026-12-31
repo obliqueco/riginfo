@@ -1,4 +1,4 @@
-namespace bloodfetch
+namespace riginfo
 
 pub struct Settings {
     source: str = "auto"

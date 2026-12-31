@@ -1,4 +1,4 @@
-namespace bloodfetch.output
+namespace riginfo.output
 
 priv fn clean(value: str) -> str {
     for c in value.chars() {
@@ -21,7 +21,7 @@ priv fn cells(s: str) -> u64 {
 
 priv struct Row { text: str, width: u64 }
 
-priv fn field(key: str, value: str, cfg: bloodfetch.Settings, step: u64) -> Row {
+priv fn field(key: str, value: str, cfg: riginfo.Settings, step: u64) -> Row {
     let accent = tint(cfg, step)
     let reset = if cfg.color { "\x1b[0m" } else { "" }
     if key == "break" { return Row { text: "", width: 0 } }
@@ -60,7 +60,7 @@ priv fn repeat(glyph: str, n: u64) -> str {
     s
 }
 
-priv fn frame(lines: Vec<Row>, widest: u64, cfg: bloodfetch.Settings) -> Vec<Row> {
+priv fn frame(lines: Vec<Row>, widest: u64, cfg: riginfo.Settings) -> Vec<Row> {
     let reset = if cfg.color { "\x1b[0m" } else { "" }
     let rule = repeat("─", widest+2)
     let result: Vec<Row> = []
@@ -76,7 +76,7 @@ priv fn frame(lines: Vec<Row>, widest: u64, cfg: bloodfetch.Settings) -> Vec<Row
 
 pub struct Panel { priv lines: Vec<Row>, width: u64, height: u64 }
 
-pub fn panel(fields: Map<str, str>, cfg: bloodfetch.Settings) -> Panel {
+pub fn panel(fields: Map<str, str>, cfg: riginfo.Settings) -> Panel {
     let lines: Vec<Row> = []
     let widest: u64 = 0
     for i in 0..cfg.modules.len() {
@@ -109,7 +109,7 @@ pub fn panel(fields: Map<str, str>, cfg: bloodfetch.Settings) -> Panel {
     Panel { lines, width: widest, height }
 }
 
-pub fn compose(panel_data: Panel, cfg: bloodfetch.Settings, art: bloodfetch.logo.Art) -> str {
+pub fn compose(panel_data: Panel, cfg: riginfo.Settings, art: riginfo.logo.Art) -> str {
     let lines = panel_data.lines
     let widest = panel_data.width
     let height = art.rows.len()

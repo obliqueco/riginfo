@@ -1,4 +1,4 @@
-namespace bloodfetch.devices
+namespace riginfo.devices
 
 // IOServiceGetMatchingService consumes its matching dictionary. Each returned
 // service and each created CF object has one reference owned by this caller.

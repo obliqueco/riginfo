@@ -1,4 +1,4 @@
-namespace bloodfetch.system
+namespace riginfo.system
 
 // Darwin's sysctlbyname takes a capacity in bytes and returns the size read.
 pub extern service Darwin {
@@ -33,7 +33,7 @@ priv fn number(data: Vec<u8>, width: u64) -> u64 {
     n
 }
 
-priv fn macos(key: str) -> str needs { Posix, Darwin, bloodfetch.devices.Registry, std.sys.Env, std.sys.Fs } {
+priv fn macos(key: str) -> str needs { Posix, Darwin, riginfo.devices.Registry, std.sys.Env, std.sys.Fs } {
     match key {
         "title" => {
             let user = env("USER", env("LOGNAME", "unknown"))
@@ -54,7 +54,7 @@ priv fn macos(key: str) -> str needs { Posix, Darwin, bloodfetch.devices.Registr
             let boot = number(read_sysctl(c"kern.boottime"), 8)
             let now = Darwin.now(.None)
             if now <= 0 || boot == 0 || boot > now.to_u64() { return "unknown" }
-            bloodfetch.format.duration(now.to_u64() - boot)
+            riginfo.format.duration(now.to_u64() - boot)
         },
         "cpu" => {
             let chip = info(c"machdep.cpu.brand_string")
@@ -62,19 +62,19 @@ priv fn macos(key: str) -> str needs { Posix, Darwin, bloodfetch.devices.Registr
             if count == 0 { return chip }
             "$chip ($count threads)"
         },
-        "gpu" => bloodfetch.devices.gpu(),
+        "gpu" => riginfo.devices.gpu(),
         "memory" => memory(),
         "disk" => disk(),
-        "battery" => bloodfetch.devices.battery(),
+        "battery" => riginfo.devices.battery(),
         "shell" => shell(),
-        "host" => bloodfetch.devices.product(),
-        "display" => bloodfetch.devices.displays(),
+        "host" => riginfo.devices.product(),
+        "display" => riginfo.devices.displays(),
         "de" => "Aqua",
         "session" => "Quartz",
         "wm" => "Quartz Compositor",
         "packages" => packages(),
         "swap" => swap(),
-        "localip" => bloodfetch.devices.local_ip(),
+        "localip" => riginfo.devices.local_ip(),
         _ => "unknown",
     }
 }

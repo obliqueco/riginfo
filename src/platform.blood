@@ -1,4 +1,4 @@
-namespace bloodfetch.system
+namespace riginfo.system
 
 pub extern service Posix {
     fn tty(fd: i32) -> i32 = "isatty"
@@ -11,13 +11,13 @@ pub fn env(key: str, fallback: str) -> str needs { std.sys.Env } {
     value
 }
 
-pub fn detect(key: str) -> str needs { Posix, Darwin, bloodfetch.devices.Registry, std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn detect(key: str) -> str needs { Posix, Darwin, riginfo.devices.Registry, std.sys.Env, std.sys.Fs, std.sys.Process } {
     match key {
         "terminal" => env("TERM_PROGRAM", env("TERM", "unknown")),
         "locale" => env("LC_ALL", env("LC_MESSAGES", env("LANG", "C"))),
         "font" => terminal_font(),
         _ => match std.os.target() {
-            .Linux => bloodfetch.linux.detect(key),
+            .Linux => riginfo.linux.detect(key),
             .MacOs => macos(key),
             _ => "unsupported",
         },
@@ -25,6 +25,6 @@ pub fn detect(key: str) -> str needs { Posix, Darwin, bloodfetch.devices.Registr
 }
 
 pub fn auto_logo() -> str needs { std.sys.Fs } {
-    if std.os.target() is .Linux { return bloodfetch.linux.auto_logo() }
+    if std.os.target() is .Linux { return riginfo.linux.auto_logo() }
     "macos"
 }

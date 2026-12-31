@@ -1,17 +1,17 @@
-namespace bloodfetch.linux
+namespace riginfo.linux
 
 priv fn session() -> str needs { std.sys.Env } {
-    let kind = std.text.ascii_lower_str(bloodfetch.system.env("XDG_SESSION_TYPE",""))
+    let kind = std.text.ascii_lower_str(riginfo.system.env("XDG_SESSION_TYPE",""))
     if kind == "wayland" { return "Wayland" }
     if kind == "x11" { return "X11" }
-    if !bloodfetch.system.env("WAYLAND_DISPLAY","").is_empty() { return "Wayland" }
-    if !bloodfetch.system.env("DISPLAY","").is_empty() { return "X11" }
+    if !riginfo.system.env("WAYLAND_DISPLAY","").is_empty() { return "Wayland" }
+    if !riginfo.system.env("DISPLAY","").is_empty() { return "X11" }
     fallback(kind,"tty")
 }
 
 priv fn desktop() -> str needs { std.sys.Env } {
-    let name = bloodfetch.system.env("XDG_CURRENT_DESKTOP",
-        bloodfetch.system.env("XDG_SESSION_DESKTOP",bloodfetch.system.env("DESKTOP_SESSION","")))
+    let name = riginfo.system.env("XDG_CURRENT_DESKTOP",
+        riginfo.system.env("XDG_SESSION_DESKTOP",riginfo.system.env("DESKTOP_SESSION","")))
     if name.is_empty() { return "unavailable" }
     name.replace(":", " / ")
 }
@@ -60,8 +60,8 @@ priv fn shell() -> str needs { std.sys.Env, std.sys.Fs } {
     let parts = path.split("/")
     let name = parts[parts.len()-1].clone()
     let version = match name {
-        "bash" => bloodfetch.system.env("BASH_VERSION",""),
-        "zsh" => bloodfetch.system.env("ZSH_VERSION",""),
+        "bash" => riginfo.system.env("BASH_VERSION",""),
+        "zsh" => riginfo.system.env("ZSH_VERSION",""),
         _ => "",
     }
     "$name $version".trim()

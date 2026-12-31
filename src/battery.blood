@@ -1,4 +1,4 @@
-namespace bloodfetch.devices
+namespace riginfo.devices
 
 priv fn charge(current: i64, maximum: i64, charging: i64, external: i64) -> str {
     if current < 0 || maximum <= 0 || current > maximum { return "unknown" }

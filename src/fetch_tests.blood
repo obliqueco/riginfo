@@ -1,4 +1,4 @@
-namespace bloodfetch.format
+namespace riginfo.format
 
 test "uptime uses whole minutes after the first minute" {
     assert duration(0) == "0s"
@@ -9,7 +9,7 @@ test "uptime uses whole minutes after the first minute" {
     assert duration(90060) == "1d 1h 1m"
 }
 
-namespace bloodfetch.system
+namespace riginfo.system
 
 test "read little endian counters and ignore trailing timeval bytes" {
     assert number([10, 0, 0, 0], 4) == 10
@@ -18,7 +18,7 @@ test "read little endian counters and ignore trailing timeval bytes" {
     assert number([], 8) == 0
 }
 
-namespace bloodfetch
+namespace riginfo
 
 test "modules must be unique and known" {
     assert valid(defaults().split(","))
@@ -28,9 +28,9 @@ test "modules must be unique and known" {
     assert !valid(["bogus"])
 }
 
-namespace bloodfetch.output
+namespace riginfo.output
 
-priv fn layout(fields: Map<str,str>, cfg: bloodfetch.Settings, art: bloodfetch.logo.Art) -> str {
+priv fn layout(fields: Map<str,str>, cfg: riginfo.Settings, art: riginfo.logo.Art) -> str {
     compose(panel(fields,cfg), cfg, art)
 }
 
@@ -38,9 +38,9 @@ test "plain layout preserves selection order and aligns values" {
     let fields = Map.new<str, str>()
     fields.insert("memory", "16 GiB")
     fields.insert("os", "macOS")
-    let cfg = bloodfetch.Settings { modules: ["memory", "os"], color: false }
-    assert layout(fields, cfg, bloodfetch.logo.Art {}) == "memory    16 GiB\nos        macOS\n"
-    let art = bloodfetch.logo.Art { width: 3, rows: ["▟█▙"] }
+    let cfg = riginfo.Settings { modules: ["memory", "os"], color: false }
+    assert layout(fields, cfg, riginfo.logo.Art {}) == "memory    16 GiB\nos        macOS\n"
+    let art = riginfo.logo.Art { width: 3, rows: ["▟█▙"] }
     assert layout(fields, cfg, art).contains("▟█▙")
     cfg.color = true
     assert layout(fields, cfg, art).contains("\x1b[0m")
@@ -52,7 +52,7 @@ test "reject terminal controls while keeping Unicode" {
     assert clean("foo\nbar") == "unknown"
 }
 
-namespace bloodfetch.devices
+namespace riginfo.devices
 
 test "battery scales capacity and distinguishes power states" {
     assert charge(0, 100, 0, 0) == "0% (on battery)"
@@ -63,7 +63,7 @@ test "battery scales capacity and distinguishes power states" {
     assert charge(1, 0, 1, 1) == "unknown"
 }
 
-namespace bloodfetch.format
+namespace riginfo.format
 
 test "capacity rounding and invalid totals" {
     assert usage_bytes(1610612736, 2147483648) == "1.5 / 2.0 GiB (75%)"
@@ -72,7 +72,7 @@ test "capacity rounding and invalid totals" {
     assert usage_bytes(2, 1) == "unknown"
 }
 
-namespace bloodfetch
+namespace riginfo
 
 test "default modules include live readings and stay aligned below the logo" {
     let keys = defaults().split(",")
@@ -84,7 +84,7 @@ test "default modules include live readings and stay aligned below the logo" {
     assert lines[keys.len()-1] == "               terminal  value"
 }
 
-namespace bloodfetch
+namespace riginfo
 
 test "sample config round trips with decoration rows" {
     let cfg = Settings {}
@@ -120,7 +120,7 @@ test "reject typos, duplicate options, malformed input and style injection" {
     assert !valid(["break"])
 }
 
-namespace bloodfetch.logo
+namespace riginfo.logo
 
 test "select image protocols conservatively" {
     assert protocol("ghostty", "xterm-256color", false) == "kitty"
@@ -133,7 +133,7 @@ test "select image protocols conservatively" {
 test "all builtins decode and render to ASCII and Unicode" {
     provide { std.sys.MemFs } {
         for name in ["macos","blood","arch","fedora","ubuntu","debian","windows","nixos"] {
-            let cfg = bloodfetch.Settings { source: name.clone(), mode: "ascii", color: false }
+            let cfg = riginfo.Settings { source: name.clone(), mode: "ascii", color: false }
             let art = load(cfg, "").unwrap_or(Art {})
             assert art.rows.len() == 12
             for row in art.rows { assert row.len() == 24 }
@@ -152,20 +152,20 @@ test "kitty chunks and iTerm payload" {
     assert transmit(data,"iterm",24,12).ends_with("$data\x07")
 }
 
-namespace bloodfetch.output
+namespace riginfo.output
 
 test "right and stacked layouts keep the requested gap" {
     let fields = Map.new<str,str>()
     fields.insert("os", "Mac")
-    let cfg = bloodfetch.Settings { modules: ["os"], position: "right", color: false,
+    let cfg = riginfo.Settings { modules: ["os"], position: "right", color: false,
         padding: 1, key_width: 0, separator: ": " }
-    let art = bloodfetch.logo.Art { width: 2, rows: ["XX"] }
+    let art = riginfo.logo.Art { width: 2, rows: ["XX"] }
     assert layout(fields, cfg, art) == "os: Mac XX\n"
     cfg.position = "top"
     assert layout(fields, cfg, art) == "XX\n\nos: Mac\n"
 }
 
-namespace bloodfetch.logo
+namespace riginfo.logo
 
 test "opaque photos retain contrast without terminal colors" {
     let img = image.Image { w: 2, h: 2, pixels: [
@@ -180,7 +180,7 @@ test "custom files validate PNGs and fall back when the window is short" {
     provide { std.sys.MemFs } {
         let bytes = std.enc.base64_decode_vec(embedded("arch"), .Standard)?
         std.sys.Fs.write("mark.png", bytes)?
-        let cfg = bloodfetch.Settings { source: "mark.png", mode: "custom" }
+        let cfg = riginfo.Settings { source: "mark.png", mode: "custom" }
         let art = load(cfg,"kitty").unwrap_or(Art {})
         assert art.graphic.contains("\x1b_G")
         cfg.screen_rows = 8

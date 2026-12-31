@@ -1,4 +1,4 @@
-namespace bloodfetch.system
+namespace riginfo.system
 
 // Darwin statfs starts with two 32-bit sizes, then 64-bit block counts.
 // APFS volumes share space, so include everything occupying the startup container.
@@ -9,5 +9,5 @@ priv fn disk() -> str needs { Posix } {
     let blocks = stats[1]
     let available = stats[3]
     if size == 0 || available > blocks || blocks > std.u64.MAX / size { return "unknown" }
-    bloodfetch.format.usage_bytes((blocks - available) * size, blocks * size)
+    riginfo.format.usage_bytes((blocks - available) * size, blocks * size)
 }

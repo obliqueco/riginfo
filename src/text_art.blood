@@ -1,4 +1,4 @@
-namespace bloodfetch.logo
+namespace riginfo.logo
 
 // Hand-lettered logos keep punctuation and negative space at a fixed size.
 // Custom files and marks without a template use the scalable ASCII renderer.
@@ -70,7 +70,7 @@ priv fn drawing(name: str) -> Vec<str> {
     }
 }
 
-priv fn classic(name: str, cfg: bloodfetch.Settings) -> Option<Art> {
+priv fn classic(name: str, cfg: riginfo.Settings) -> Option<Art> {
     let lines = drawing(name)
     if lines.is_empty() { return .None }
     let width: u64 = 0

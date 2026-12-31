@@ -1,4 +1,4 @@
-namespace bloodfetch
+namespace riginfo
 
 test "extra fields stay selectable without exposing local addresses by default" {
     assert valid(available_keys().split(","))
@@ -26,7 +26,7 @@ test "style options parse and remain bounded" {
     assert validate(cfg) != ""
 }
 
-namespace bloodfetch.system
+namespace riginfo.system
 
 test "read Ghostty font values without treating comments as settings" {
     let family = "default"
@@ -36,14 +36,14 @@ test "read Ghostty font values without treating comments as settings" {
     assert size == "14.5"
 }
 
-namespace bloodfetch.output
+namespace riginfo.output
 
 test "usage percentages and meters cover both ends" {
     assert percent("10 / 20 GiB (50%)") == .Some(50)
     assert percent("100% (charged)") == .Some(100)
     assert percent("disabled").is_none()
     assert percent("101%").is_none()
-    let cfg = bloodfetch.Settings { color: false, bar_width: 4 }
+    let cfg = riginfo.Settings { color: false, bar_width: 4 }
     assert meter(0,cfg) == "────  "
     assert meter(50,cfg) == "━━──  "
     assert meter(100,cfg) == "━━━━  "
@@ -52,7 +52,7 @@ test "usage percentages and meters cover both ends" {
 test "actual panel size includes multiple display rows and borders" {
     let fields = Map.new<str,str>()
     fields.insert("display","A, B, C")
-    let cfg = bloodfetch.Settings { modules: ["display"], color: false, border: true }
+    let cfg = riginfo.Settings { modules: ["display"], color: false, border: true }
     let result = panel(fields,cfg)
     assert result.height == 5
     for row in result.lines { assert cells(row.text) == result.width }
@@ -61,14 +61,14 @@ test "actual panel size includes multiple display rows and borders" {
 }
 
 test "gradients retain distinct endpoints and no-color remains clean" {
-    let cfg = bloodfetch.Settings { theme: "blood" }
+    let cfg = riginfo.Settings { theme: "blood" }
     assert tint(cfg,0) != tint(cfg,100)
     assert tint(cfg,0).contains("255;146;151")
     cfg.color = false
     assert tint(cfg,100) == ""
 }
 
-namespace bloodfetch.logo
+namespace riginfo.logo
 
 test "all marks include 192px and 768px PNGs" {
     for key in names().split(" ") {
@@ -86,7 +86,7 @@ test "classic drawings and high-density text keep a consistent width" {
     provide { std.sys.MemFs } {
         for mode in ["classic","shaded","braille"] {
             for key in ["linux","macos","arch","blood","windows","alpine"] {
-                let cfg = bloodfetch.Settings { source: key.clone(), mode: mode.clone(), color: false }
+                let cfg = riginfo.Settings { source: key.clone(), mode: mode.clone(), color: false }
                 let art = load(cfg, "kitty").unwrap_or(Art {})
                 assert art.graphic.is_empty() && !art.rows.is_empty()
                 for line in art.rows {

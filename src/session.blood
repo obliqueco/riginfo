@@ -1,4 +1,4 @@
-namespace bloodfetch.system
+namespace riginfo.system
 
 priv fn swap() -> str needs { Darwin } {
     // xsw_usage begins with total, available and used byte counts.
@@ -6,7 +6,7 @@ priv fn swap() -> str needs { Darwin } {
     if data.len() < 24 { return "unknown" }
     let total = number(data, 8)
     if total == 0 { return "disabled" }
-    bloodfetch.format.usage_bytes(number(data.slice(16,24), 8), total)
+    riginfo.format.usage_bytes(number(data.slice(16,24), 8), total)
 }
 
 priv fn count_packages(path: str) -> u64 needs { std.sys.Fs } {

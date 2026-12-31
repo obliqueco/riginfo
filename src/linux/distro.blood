@@ -1,4 +1,4 @@
-namespace bloodfetch.linux
+namespace riginfo.linux
 
 // Procfs reports a zero file size and sysfs typically reports a page.
 // Read through the bounded reader, which probes for actual data in both cases.

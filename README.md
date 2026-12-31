@@ -1,4 +1,4 @@
-# bloodfetch
+# riginfo
 
 A Linux and macOS system summary written in Blood, inspired by [Fastfetch](https://github.com/fastfetch-cli/fastfetch). It selects a distro logo on Linux and a rainbow Apple on macOS. Both platforms support custom PNGs, text art and JSON. The default modules run without subprocesses.
 
@@ -8,11 +8,11 @@ Use Blood 0.0.26 on macOS or Linux. The commands below build for the current pla
 
 ```sh
 blood pkg fetch
-blood build --release -o bloodfetch
-./bloodfetch
-./bloodfetch --no-logo --modules cpu,gpu,memory,disk,battery
-./bloodfetch --json --modules model,kernel,uptime
-./bloodfetch --help
+blood build --release -o riginfo
+./riginfo
+./riginfo --no-logo --modules cpu,gpu,memory,disk,battery
+./riginfo --json --modules model,kernel,uptime
+./riginfo --help
 ```
 
 For development, use `blood run -- --no-color`. Run `blood check`, `blood test` and `blood lint` after changes.
@@ -20,12 +20,12 @@ For development, use `blood run -- --no-color`. Run `blood check`, `blood test` 
 ## Linux
 
 ```sh
-./bloodfetch --preset classic
-./bloodfetch --config examples/linux.jsonc
-./bloodfetch --modules os,de,wm,session,packages --json
+./riginfo --preset classic
+./riginfo --config examples/linux.jsonc
+./riginfo --modules os,de,wm,session,packages --json
 ```
 
-- **Distribution and logo.** Bloodfetch reads `/etc/os-release` or `/usr/lib/os-release` without executing shell code. It checks `ID` first, then `ID_LIKE`, and falls back to the Linux penguin. Use `--logo` to override the choice.
+- **Distribution and logo.** Riginfo reads `/etc/os-release` or `/usr/lib/os-release` without executing shell code. It checks `ID` first, then `ID_LIKE`, and falls back to the Linux penguin. Use `--logo` to override the choice.
 - **Desktop.** `de` reads the current desktop, `session` reports Wayland, X11 or a text session, and `wm` infers the compositor from session variables and common desktop defaults. An explicit session type wins. When both sockets are present without a session type, Wayland takes priority. A custom window manager can differ from the desktop default.
 - **Packages.** Select `packages` to count installed dpkg records, pacman directories and APK records. If present, `/usr/bin/rpm` is queried directly with a two-second timeout. The APK parser has fixture coverage only. The tested glibc binaries require a compatible loader.
 - **Hardware.** CPU, uptime, memory and swap use procfs. Used memory excludes MemAvailable. Disk usage is allocated blocks on `/`. Containers may report host CPU, RAM and uptime. Host names come from DMI or the device tree. GPU reports DRM PCI IDs and drivers. Display lists connected DRM outputs and the first advertised mode, which can differ from the active mode. Battery reads the first system battery in sysfs.
@@ -36,28 +36,28 @@ The CLI was exercised in Ubuntu, Debian and Fedora ARM64 containers and an Arch 
 ## Presets and themes
 
 ```sh
-./bloodfetch --preset blood
-./bloodfetch --preset classic --logo linux
-./bloodfetch --preset nord --logo arch --logo-type braille
-./bloodfetch --preset catppuccin --no-icons
-./bloodfetch --theme auto --bars --border
+./riginfo --preset blood
+./riginfo --preset classic --logo linux
+./riginfo --preset nord --logo arch --logo-type braille
+./riginfo --preset catppuccin --no-icons
+./riginfo --theme auto --bars --border
 ```
 
 Choose `minimal` for six lines, `classic` for a detailed summary with ASCII art, or `blood`, `catppuccin`, `nord` and `tokyo-night` for framed sections and gradient meters. Presets apply after the config file. Individual CLI options take precedence. Use `--no-icons` if your font lacks Nerd Font glyphs. Toggle meters and frames with `--bars`, `--no-bars`, `--border` and `--no-border`.
 
-For just the palette, use `--theme` with `classic`, `blood`, `catppuccin`, `nord`, `tokyo-night`, `dark`, `light` or `auto`. Auto selects light for a white background reported via COLORFGBG (7 or 15), and dark otherwise. Try [the example layout](examples/nord.jsonc) with `./bloodfetch --config examples/nord.jsonc`.
+For just the palette, use `--theme` with `classic`, `blood`, `catppuccin`, `nord`, `tokyo-night`, `dark`, `light` or `auto`. Auto selects light for a white background reported via COLORFGBG (7 or 15), and dark otherwise. Try [the example layout](examples/nord.jsonc) with `./riginfo --config examples/nord.jsonc`.
 
 ## Logos
 
 ```sh
-./bloodfetch --list-logos
-./bloodfetch --logo macos --logo-quality high --logo-width 38
-./bloodfetch --logo blood --logo-type classic
-./bloodfetch --logo mint --logo-type shaded
-./bloodfetch --logo blood --logo-width 20 --logo-position right
-./bloodfetch --logo arch --logo-type ascii
-./bloodfetch --logo ubuntu --logo-type blocks
-./bloodfetch --logo ~/Pictures/avatar.png --logo-position top --logo-padding 1
+./riginfo --list-logos
+./riginfo --logo macos --logo-quality high --logo-width 38
+./riginfo --logo blood --logo-type classic
+./riginfo --logo mint --logo-type shaded
+./riginfo --logo blood --logo-width 20 --logo-position right
+./riginfo --logo arch --logo-type ascii
+./riginfo --logo ubuntu --logo-type blocks
+./riginfo --logo ~/Pictures/avatar.png --logo-position top --logo-padding 1
 ```
 
 Choose `auto` (host OS), `macos`, `apple`, `arch`, `ubuntu`, `fedora`, `debian`, `nixos`, `windows`, `blood`, `linux`, `mint`, `alpine`, `gentoo`, `manjaro`, `opensuse`, `freebsd`, `popos`, `none` or a PNG path. An explicit logo overrides OS detection. See [logo sources](LOGOS.md).
@@ -71,12 +71,12 @@ Choose `auto` (host OS), `macos`, `apple`, `arch`, `ubuntu`, `fedora`, `debian`,
 ## Configuration
 
 ```sh
-./bloodfetch --gen-config
-./bloodfetch --config ./examples/compact.jsonc
-./bloodfetch --no-config
+./riginfo --gen-config
+./riginfo --config ./examples/compact.jsonc
+./riginfo --no-config
 ```
 
-The default path is `$XDG_CONFIG_HOME/bloodfetch/config.jsonc` or `~/.config/bloodfetch/config.jsonc`. Generation creates missing directories and refuses to overwrite a file. Combine `--gen-config` with `--config PATH` to choose a destination. Command-line options override the loaded file. Paths beginning with `~/` expand to the home directory. Relative paths use the current working directory.
+The default path is `$XDG_CONFIG_HOME/riginfo/config.jsonc` or `~/.config/riginfo/config.jsonc`. Generation creates missing directories and refuses to overwrite a file. Combine `--gen-config` with `--config PATH` to choose a destination. Command-line options override the loaded file. Paths beginning with `~/` expand to the home directory. Relative paths use the current working directory.
 
 The file accepts JSON with line and block comments (up to 1 MiB). All sections and settings are optional. Use standard JSON commas without trailing commas. For example,
 
@@ -102,7 +102,7 @@ The logo section accepts `quality` and all the CLI logo types. The display secti
 
 The default order is `title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,shell,terminal`. Pass a comma-separated list without spaces to select and reorder fields. Unknown or duplicate fields and invalid arguments exit with status 2. Only selected modules run.
 
-Additional modules are opt-in. The following readings describe macOS. For example, run `./bloodfetch --modules host,display,wm,packages,shell,font,swap,locale`.
+Additional modules are opt-in. The following readings describe macOS. For example, run `./riginfo --modules host,display,wm,packages,shell,font,swap,locale`.
 
 | Key | Reading |
 | --- | --- |

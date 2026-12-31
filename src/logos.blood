@@ -1,4 +1,4 @@
-namespace bloodfetch.logo
+namespace riginfo.logo
 
 // Transparent PNGs. See LOGOS.md for source and attribution.
 priv fn embedded(name: str) -> str {
