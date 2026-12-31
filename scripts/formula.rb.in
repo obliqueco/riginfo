@@ -1,0 +1,44 @@
+# Generated from release checksums by scripts/release.sh.
+# GitHub requires authentication to fetch private release assets.
+class RiginfoRelease < AbstractFileDownloadStrategy
+  def fetch(timeout: nil)
+    return if cached_location.exist?
+
+    temporary_path.dirname.mkpath
+    system_command! "gh", args: ["release", "download", "v#{version}", "--repo", "TheoSlater/riginfo",
+                                 "--pattern", File.basename(url), "--output", temporary_path.to_s, "--clobber"]
+    temporary_path.rename(cached_location)
+  end
+end
+
+class Riginfo < Formula
+  desc "Show system information and terminal artwork on macOS and Linux"
+  homepage "https://github.com/TheoSlater/riginfo"
+  version "@VERSION@"
+
+  on_macos do
+    depends_on arch: :arm64
+    url "https://github.com/TheoSlater/riginfo/releases/download/v@VERSION@/riginfo-macos-arm64.tar.gz", using: RiginfoRelease
+    sha256 "@MAC_ARM@"
+  end
+
+  on_linux do
+    if Hardware::CPU.arm?
+      url "https://github.com/TheoSlater/riginfo/releases/download/v@VERSION@/riginfo-linux-arm64.tar.gz", using: RiginfoRelease
+      sha256 "@LINUX_ARM@"
+    else
+      url "https://github.com/TheoSlater/riginfo/releases/download/v@VERSION@/riginfo-linux-x86_64.tar.gz", using: RiginfoRelease
+      sha256 "@LINUX_X64@"
+    end
+  end
+
+  def install
+    bin.install "riginfo"
+    pkgshare.install "examples"
+  end
+
+  test do
+    assert_equal "riginfo #{version}", shell_output("#{bin}/riginfo --version").strip
+    assert_match "os", shell_output("#{bin}/riginfo --no-config --modules os --json")
+  end
+end

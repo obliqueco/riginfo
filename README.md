@@ -2,6 +2,34 @@
 
 A Linux and macOS system summary written in Blood, inspired by [Fastfetch](https://github.com/fastfetch-cli/fastfetch). It selects a distro logo on Linux and a rainbow Apple on macOS. Both platforms support custom PNGs, text art and JSON. The default modules run without subprocesses.
 
+## Install
+
+The repository is private. Install the GitHub CLI and sign in with an account that has read access. No compiler is required for a release install. Choose one method.
+
+### Homebrew
+
+```sh
+gh auth login
+brew tap theoslater/riginfo git@github.com:TheoSlater/riginfo.git
+brew trust --formula theoslater/riginfo/riginfo  # Homebrew 7+
+brew install theoslater/riginfo/riginfo
+riginfo --preset blood
+```
+
+On Homebrew versions without the trust command, skip that line. The tap uses SSH for Git and the authenticated GitHub CLI for private release archives. If you use HTTPS, run `gh auth setup-git` and use `https://github.com/TheoSlater/riginfo.git` as the tap URL. Upgrade with `brew update` and `brew upgrade theoslater/riginfo/riginfo`. Remove with `brew uninstall riginfo`.
+
+### Standalone binary
+
+```sh
+gh release download --repo TheoSlater/riginfo --pattern install.sh
+sh install.sh
+~/.local/bin/riginfo --version
+```
+
+The installer downloads the matching archive and SHA-256 file, verifies the archive and version, then replaces the executable in `~/.local/bin`. Set `RIGINFO_BIN_DIR` to change the location or `RIGINFO_VERSION=v0.1.0` to pin a release. Put the install directory on your PATH. Re-run the installer to update, or remove the installed file to uninstall.
+
+Releases cover Apple Silicon macOS and glibc Linux on ARM64 and x86-64. Archives include the executable, examples and documentation. macOS binaries are not notarized.
+
 ## Build and run
 
 Use Blood 0.0.26 on macOS or Linux. The commands below build for the current platform. Linux executables were tested with glibc on ARM64 and x86-64.
@@ -76,7 +104,7 @@ Choose `auto` (host OS), `macos`, `apple`, `arch`, `ubuntu`, `fedora`, `debian`,
 ./riginfo --no-config
 ```
 
-The default path is `$XDG_CONFIG_HOME/riginfo/config.jsonc` or `~/.config/riginfo/config.jsonc`. Generation creates missing directories and refuses to overwrite a file. Combine `--gen-config` with `--config PATH` to choose a destination. Command-line options override the loaded file. Paths beginning with `~/` expand to the home directory. Relative paths use the current working directory.
+Existing `bloodfetch/config.jsonc` files are read if no riginfo config exists. The default path is `$XDG_CONFIG_HOME/riginfo/config.jsonc` or `~/.config/riginfo/config.jsonc`. Generation creates missing directories and refuses to overwrite a file. Combine `--gen-config` with `--config PATH` to choose a destination. Command-line options override the loaded file. Paths beginning with `~/` expand to the home directory. Relative paths use the current working directory.
 
 The file accepts JSON with line and block comments (up to 1 MiB). All sections and settings are optional. Use standard JSON commas without trailing commas. For example,
 
