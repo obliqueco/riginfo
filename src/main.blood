@@ -1,0 +1,61 @@
+namespace bloodfetch
+
+priv fn defaults() -> str { "title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,shell,terminal" }
+
+priv fn usage() -> str {
+    "Usage: bloodfetch [--modules LIST] [--json] [--no-logo] [--no-color]\n\n  --modules LIST  Comma-separated fields, in display order\n                  ${defaults()}\n  --json          Print a JSON object\n  --no-logo       Hide the droplet\n  --no-color      Disable ANSI colors\n  -h, --help      Show this help\n"
+}
+
+priv fn valid(keys: Vec<str>) -> bool {
+    let available = defaults().split(",")
+    let seen = Set.new<str>()
+    for key in keys {
+        if !available.contains(key) || !seen.insert(key.clone()) { return false }
+    }
+    !keys.is_empty()
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host, system.Darwin, devices.Registry } {
+        let args = std.os.args()
+        let keys = defaults().split(",")
+        let logo = true
+        let color = system.Darwin.tty(1) == 1 && system.env("NO_COLOR", "").is_empty() && system.env("TERM", "") != "dumb"
+        let json = false
+        let pending = false
+        for arg in args {
+            if pending {
+                keys = arg.split(",")
+                pending = false
+                if !valid(keys) {
+                    std.sys.Stdio.eprintln("bloodfetch: expected unique fields from ${defaults()}")
+                    return 2
+                }
+                continue
+            }
+            match arg {
+                "-h" | "--help" => {
+                    std.sys.Stdio.write_out(usage())?
+                    return 0
+                },
+                "--no-logo" => logo = false,
+                "--no-color" => color = false,
+                "--json" => json = true,
+                "--modules" => pending = true,
+                _ => {
+                    std.sys.Stdio.eprintln("bloodfetch: unknown argument. Try --help")
+                    return 2
+                },
+            }
+        }
+        if pending {
+            std.sys.Stdio.eprintln("bloodfetch: --modules requires a list")
+            return 2
+        }
+        let fields = Map.new<str, str>()
+        for key in keys { fields.insert(key.clone(), system.detect(key)) }
+        let output = if json { "${std.json.encode(fields)}\n" } else { output.render(fields, logo: logo, color: color) }
+        std.sys.Stdio.write_out(output)?
+        0
+    }
+}

@@ -1,0 +1,58 @@
+namespace bloodfetch.devices
+
+// IOServiceGetMatchingService consumes its matching dictionary. Each returned
+// service and each created CF object has one reference owned by this caller.
+pub extern service Registry {
+    fn matching(name: std.ffi.CStr) -> u64 = "IOServiceMatching"
+    fn first(port: u32, dictionary: u64) -> u32 = "IOServiceGetMatchingService"
+    fn property(device: u32, key: u64, allocator: u64, options: u32) -> u64 = "IORegistryEntryCreateCFProperty"
+    fn close(device: u32) -> i32 = "IOObjectRelease"
+    fn string(allocator: u64, text: std.ffi.CStr, encoding: u32) -> u64 = "CFStringCreateWithCString"
+    fn release(object: u64) = "CFRelease"
+    fn kind(object: u64) -> u64 = "CFGetTypeID"
+    fn number_kind() -> u64 = "CFNumberGetTypeID"
+    fn bool_kind() -> u64 = "CFBooleanGetTypeID"
+    fn string_kind() -> u64 = "CFStringGetTypeID"
+    fn integer(object: u64, kind: i64, mut value: i64) -> u8 = "CFNumberGetValue"
+    fn boolean(object: u64) -> u8 = "CFBooleanGetValue"
+    fn text(object: u64, @ptr mut buffer: [u8], capacity: i64, encoding: u32) -> u8 = "CFStringGetCString"
+}
+
+priv fn find_device(name: std.ffi.CStr) -> u32 needs { Registry } {
+    let query = Registry.matching(name)
+    if query == 0 { return 0 }
+    Registry.first(0, query)
+}
+
+priv fn property(device: u32, name: std.ffi.CStr) -> u64 needs { Registry } {
+    let key = Registry.string(0, name, 0x08000100)
+    if key == 0 { return 0 }
+    defer Registry.release(key)
+    Registry.property(device, key, 0, 0)
+}
+
+priv fn counter(device: u32, name: std.ffi.CStr) -> i64 needs { Registry } {
+    let object = property(device, name)
+    if object == 0 { return -1 }
+    defer Registry.release(object)
+    if Registry.kind(object) == Registry.bool_kind() { return Registry.boolean(object).to_i64() }
+    let value: i64 = 0
+    // kCFNumberSInt64Type
+    if Registry.kind(object) != Registry.number_kind() || Registry.integer(object, 4, mut value) == 0 {
+        return -1
+    }
+    value
+}
+
+priv fn model(device: u32) -> str needs { Registry } {
+    let object = property(device, c"model")
+    if object == 0 { return "unknown" }
+    defer Registry.release(object)
+    let data = Vec.filled<u8>(256, 0)
+    if Registry.kind(object) != Registry.string_kind() ||
+       Registry.text(object, mut data, 256, 0x08000100) == 0 { return "unknown" }
+    for i in 0..data.len() {
+        if data[i] == 0 { return std.text.from_utf8_slice(data.view_of()[0..i]) ?? "unknown" }
+    }
+    "unknown"
+}

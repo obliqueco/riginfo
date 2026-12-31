@@ -1,0 +1,19 @@
+namespace bloodfetch.system
+
+priv fn memory() -> str needs { Darwin } {
+    let total = number(read_sysctl(c"hw.memsize"), 8)
+    let page = number(read_sysctl(c"hw.pagesize"), 8)
+    // HOST_VM_INFO64, in 32-bit words. Revision 1 includes external_page_count.
+    let stats = Vec.filled<u32>(128, 0)
+    let count: u32 = 128
+    if Darwin.vm(Darwin.host(), 4, mut stats, mut count) != 0 || count < 35 {
+        return "unknown"
+    }
+    let free = stats[0].to_u64()
+    let speculative = stats[23].to_u64()
+    let cached = stats[34].to_u64()
+    if free < speculative || page == 0 { return "unknown" }
+    let available = free - speculative + cached
+    if available > total / page { return "unknown" }
+    bloodfetch.format.usage_bytes(total - available * page, total)
+}

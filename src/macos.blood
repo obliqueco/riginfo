@@ -1,0 +1,84 @@
+namespace bloodfetch.system
+
+// Darwin's sysctlbyname takes a capacity in bytes and returns the size read.
+pub extern service Darwin {
+    fn query(name: std.ffi.CStr, @ptr mut data: [u8], mut size: u64,
+             @ptr input: Option<[u8]>, input_size: u64) -> i32 = "sysctlbyname"
+    fn disk_stats(path: std.ffi.CStr, @ptr mut stats: [u64]) -> i32 = "statfs"
+    fn host() -> u32 = "mach_host_self"
+    fn vm(host: u32, flavor: i32, @ptr mut stats: [u32], mut count: u32) -> i32 = "host_statistics64"
+    fn tty(fd: i32) -> i32 = "isatty"
+    fn now(@ptr out: Option<[u8]>) -> i64 = "time"
+}
+
+priv fn read_sysctl(name: std.ffi.CStr) -> Vec<u8> needs { Darwin } {
+    let size: u64 = 256
+    let data = Vec.filled<u8>(size, 0)
+    if Darwin.query(name, mut data, mut size, .None, 0) != 0 || size > data.len() {
+        return []
+    }
+    data.slice(0, size)
+}
+
+priv fn info(name: std.ffi.CStr) -> str needs { Darwin } {
+    let data = read_sysctl(name)
+    if data.is_empty() { return "unknown" }
+    let end = if data[data.len()-1] == 0 { data.len()-1 } else { data.len() }
+    std.text.from_utf8_slice(data.view_of()[0..end]) ?? "unknown"
+}
+
+// macOS is little-endian. For kern.boottime read the first timeval field.
+priv fn number(data: Vec<u8>, width: u64) -> u64 {
+    if data.len() < width || width > 8 { return 0 }
+    let n: u64 = 0
+    for i in 0..width { n = n * 256 + data[width-i-1].to_u64() }
+    n
+}
+
+pub fn env(key: str, fallback: str) -> str needs { std.sys.Env } {
+    let value = std.sys.Env.var(key) ?? ""
+    if value.is_empty() { return fallback.clone() }
+    value
+}
+
+pub fn detect(key: str) -> str needs { Darwin, bloodfetch.devices.Registry, std.sys.Env } {
+    match key {
+        "title" => {
+            let user = env("USER", env("LOGNAME", "unknown"))
+            let host = info(c"kern.hostname").split(".")
+            "$user@${host[0]}"
+        },
+        "os" => {
+            let version = info(c"kern.osproductversion")
+            let arch = info(c"hw.machine")
+            "macOS $version ($arch)"
+        },
+        "model" => info(c"hw.model"),
+        "kernel" => {
+            let release = info(c"kern.osrelease")
+            "Darwin $release"
+        },
+        "uptime" => {
+            let boot = number(read_sysctl(c"kern.boottime"), 8)
+            let now = Darwin.now(.None)
+            if now <= 0 || boot == 0 || boot > now.to_u64() { return "unknown" }
+            bloodfetch.format.duration(now.to_u64() - boot)
+        },
+        "cpu" => {
+            let chip = info(c"machdep.cpu.brand_string")
+            let count = number(read_sysctl(c"hw.logicalcpu"), 4)
+            if count == 0 { return chip }
+            "$chip ($count threads)"
+        },
+        "gpu" => bloodfetch.devices.gpu(),
+        "memory" => memory(),
+        "disk" => disk(),
+        "battery" => bloodfetch.devices.battery(),
+        "shell" => {
+            let parts = env("SHELL", "unknown").split("/")
+            parts[parts.len()-1].clone()
+        },
+        "terminal" => env("TERM_PROGRAM", env("TERM", "unknown")),
+        _ => "unknown",
+    }
+}

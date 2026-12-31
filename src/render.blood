@@ -1,0 +1,52 @@
+namespace bloodfetch.output
+
+priv fn clean(value: str) -> str {
+    for c in value.chars() {
+        if c < 32 || (c >= 127 && c <= 159) { return "unknown" }
+    }
+    value.clone()
+}
+
+@derive(Copy) pub struct Style { logo: bool, color: bool }
+
+pub fn render(fields: Map<str, str>, style: Style) -> str {
+    let logo = style.logo
+    let color = style.color
+    let art: Vec<str> = [
+        "       ▄       ",
+        "      ▟█▙      ",
+        "     ▟███▙     ",
+        "    ▟█████▙    ",
+        "   ▟█▀█████▙   ",
+        "  ▐█▌ ▐█████▌  ",
+        "  ▐██▄▄█████▌  ",
+        "   ▀███████▀   ",
+        "     ▀▀▀▀▀     ",
+    ]
+    let shades: Vec<u64> = [217, 210, 210, 203, 203, 196, 196, 160, 124]
+    let accent = if color { "\x1b[1;91m" } else { "" }
+    let reset = if color { "\x1b[0m" } else { "" }
+    let out = ""
+    let keys = fields.keys_view()
+    let rows = if logo { std.num.max(keys.len(), art.len()) } else { keys.len() }
+    let top = if logo { (rows - art.len()) / 2 } else { 0 }
+    for i in 0..rows {
+        if logo && (i < top || i >= top + art.len()) { out.push("               ") }
+        if logo && i >= top && i < top + art.len() {
+            let red = if color { "\x1b[38;5;${shades[i-top]}m" } else { "" }
+            out.push("$red${art[i-top]}$reset")
+        }
+        if i < keys.len() {
+            let key = keys[i]
+            let value = clean(fields.get(key) ?? "unknown")
+            if key == "title" { out.push("$accent$value$reset") }
+            else {
+                out.push("$accent$key$reset")
+                for _ in key.len()..10 { out.push(" ") }
+                out.push(value)
+            }
+        }
+        out.push("\n")
+    }
+    out
+}

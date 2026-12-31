@@ -1,0 +1,11 @@
+namespace bloodfetch.devices
+
+pub fn gpu() -> str needs { Registry } {
+    let device = find_device(c"IOAccelerator")
+    if device == 0 { return "unknown" }
+    defer { let _ = Registry.close(device) }
+    let chip = model(device)
+    let cores = counter(device, c"gpu-core-count")
+    if cores <= 0 { return chip }
+    "$chip ($cores cores)"
+}

@@ -1,0 +1,15 @@
+Package {
+    name: "bloodfetch"
+    version: "0.1.0"
+    entry: "bloodfetch.main"
+    ffi: Ffi {
+        macos: Link { frameworks: ["IOKit", "CoreFoundation"] }
+        symbols: [
+            "sysctlbyname", "isatty", "time", "statfs", "mach_host_self", "host_statistics64",
+            "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty",
+            "IOObjectRelease", "CFStringCreateWithCString", "CFRelease", "CFGetTypeID",
+            "CFNumberGetTypeID", "CFBooleanGetTypeID", "CFStringGetTypeID",
+            "CFNumberGetValue", "CFBooleanGetValue", "CFStringGetCString"
+        ]
+    }
+}

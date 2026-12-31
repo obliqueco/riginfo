@@ -1,0 +1,23 @@
+namespace bloodfetch.format
+
+pub fn duration(seconds: u64) -> str {
+    let days = seconds / 86400
+    let hours = seconds / 3600 % 24
+    let minutes = seconds / 60 % 60
+    if days > 0 { return "${days}d ${hours}h ${minutes}m" }
+    if hours > 0 { return "${hours}h ${minutes}m" }
+    if minutes > 0 { return "${minutes}m" }
+    "${seconds}s"
+}
+
+priv fn gib(bytes: u64) -> str {
+    let unit: u64 = 1073741824
+    let tenths = bytes / unit * 10 + (bytes % unit * 10 + unit / 2) / unit
+    "${tenths / 10}.${tenths % 10}"
+}
+
+pub fn usage_bytes(used: u64, total: u64) -> str {
+    if total == 0 || used > total { return "unknown" }
+    let percent = (used.to_f64() / total.to_f64() * 100.0 + 0.5).to_u64()
+    "${gib(used)} / ${gib(total)} GiB ($percent%)"
+}
