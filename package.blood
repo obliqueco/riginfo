@@ -4,8 +4,23 @@ Package {
     entry: "bloodfetch.main"
     deps: [Dep { name: "image", source: .Blood }]
     ffi: Ffi {
-        macos: Link { frameworks: ["IOKit", "CoreFoundation"] }
+        macos: Link { frameworks: ["IOKit", "CoreFoundation", "CoreGraphics", "SystemConfiguration"] }
         symbols: [
+            "IORegistryEntryFromPath",
+            "IORegistryEntryGetProperty",
+            "CGGetActiveDisplayList",
+            "CGDisplayCopyDisplayMode",
+            "CGDisplayModeGetPixelWidth",
+            "CGDisplayModeGetPixelHeight",
+            "CGDisplayModeGetRefreshRate",
+            "CGDisplayModeRelease",
+            "CFStringCreateWithBytes",
+            "SCDynamicStoreCopyValue",
+            "CFDictionaryGetTypeID",
+            "CFDictionaryGetValue",
+            "CFArrayGetTypeID",
+            "CFArrayGetCount",
+            "CFArrayGetValueAtIndex",
             "sysctlbyname", "isatty", "time", "statfs", "mach_host_self", "host_statistics64",
             "IOServiceMatching", "IOServiceGetMatchingService", "IORegistryEntryCreateCFProperty",
             "IOObjectRelease", "CFStringCreateWithCString", "CFRelease", "CFGetTypeID",

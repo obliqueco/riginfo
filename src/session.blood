@@ -1,0 +1,77 @@
+namespace bloodfetch.system
+
+priv fn swap() -> str needs { Darwin } {
+    // xsw_usage begins with total, available and used byte counts.
+    let data = read_sysctl(c"vm.swapusage")
+    if data.len() < 24 { return "unknown" }
+    let total = number(data, 8)
+    if total == 0 { return "disabled" }
+    bloodfetch.format.usage_bytes(number(data.slice(16,24), 8), total)
+}
+
+priv fn count_packages(path: str) -> u64 needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(path) ?? return 0
+    let n: u64 = 0
+    for entry in entries {
+        if entry.kind is .Dir && !entry.name.starts_with(".") { n += 1 }
+    }
+    n
+}
+
+priv fn packages() -> str needs { std.sys.Fs, std.sys.Env } {
+    let prefix = env("HOMEBREW_PREFIX", if std.sys.Fs.exists("/opt/homebrew/Cellar") ?? false { "/opt/homebrew" } else { "/usr/local" })
+    let cellar = env("HOMEBREW_CELLAR", "$prefix/Cellar")
+    if !(std.sys.Fs.exists(cellar) ?? false) { return "Homebrew unavailable" }
+    let formulas = count_packages(cellar)
+    let casks = count_packages("$prefix/Caskroom")
+    "$formulas formulae, $casks casks (brew)"
+}
+
+priv fn shell() -> str needs { std.sys.Fs, std.sys.Env } {
+    let path = env("SHELL", "unknown")
+    let parts = path.split("/")
+    let name = parts[parts.len()-1].clone()
+    if path == "/bin/zsh" {
+        let entries = std.sys.Fs.list("/usr/lib/zsh") ?? return name
+        for entry in entries {
+            if entry.kind is .Dir && entry.name.contains(".") && !entry.name.starts_with(".") {
+                return "zsh ${entry.name}"
+            }
+        }
+    }
+    let version = match name {
+        "bash" => env("BASH_VERSION", ""),
+        "zsh" => env("ZSH_VERSION", ""),
+        _ => "",
+    }
+    if version.is_empty() { return name }
+    "$name $version"
+}
+
+priv fn font_settings(text: str, mut family: str, mut size: str) {
+    for line in text.lines() {
+        let pair = line.split("=")
+        if pair.len() != 2 { continue }
+        let value = pair[1].trim().replace("\"", "")
+        if pair[0].trim() == "font-family" { family = value }
+        else if pair[0].trim() == "font-size" { size = value }
+    }
+}
+
+priv fn terminal_font() -> str needs { std.sys.Fs, std.sys.Env } {
+    let explicit = env("TERMINAL_FONT", "")
+    if !explicit.is_empty() { return explicit }
+    if std.text.ascii_lower_str(env("TERM_PROGRAM", "")) != "ghostty" && env("TERM","") != "xterm-ghostty" { return "unknown" }
+    let home = env("HOME","")
+    let config = env("XDG_CONFIG_HOME", "$home/.config")
+    let family = "JetBrains Mono"
+    let size = "13"
+    for root in ["$config/ghostty","$home/Library/Application Support/com.mitchellh.ghostty"] {
+        for file in ["config.ghostty","config"] {
+            let bytes = std.sys.Fs.read_regular_bounded("$root/$file", 1048576) ?? continue
+            font_settings(bytes.to_str() ?? "", mut family, mut size)
+            break
+        }
+    }
+    "$family ($size pt)"
+}

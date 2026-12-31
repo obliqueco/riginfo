@@ -2,12 +2,20 @@ namespace bloodfetch
 
 priv fn defaults() -> str { "title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,shell,terminal" }
 
+priv fn available_keys() -> str { "${defaults()},host,display,wm,packages,swap,localip,font,locale" }
+
 priv fn usage() -> str {
     let help = r#"Usage: bloodfetch [options]
 
-  --logo NAME|PATH       auto, macos, arch, ubuntu, fedora, debian, nixos,
-                         windows, blood, none or a custom PNG
-  --logo-type TYPE       auto, image, custom, blocks, ascii, none
+  --preset NAME          minimal, classic, blood, catppuccin, nord, tokyo-night
+  --theme NAME           auto, dark, light, classic, blood, catppuccin, nord, tokyo-night
+  --icons / --no-icons   Toggle Nerd Font glyphs
+  --bars / --no-bars     Toggle utilization bars
+  --border / --no-border Toggle a rounded frame
+  --list-logos           List embedded image names
+  --logo NAME|PATH       Built-in name, auto, none or a custom PNG
+  --logo-quality MODE    auto, standard (192px), high (768px)
+  --logo-type TYPE       auto, image, custom, blocks, ascii, classic, shaded, braille, none
   --logo-width N         Width in columns (4–120)
   --logo-padding N       Space between logo and fields (0–32)
   --logo-position POS    left, right or top
@@ -21,13 +29,13 @@ priv fn usage() -> str {
   -h, --help             Show help
 
 Fields: "#
-    "$help${defaults()}\nLayout: separator,break,colors\n"
+    "$help${available_keys()}\nLayout: separator,break,colors,system,hardware,usage\n"
 }
 
-priv fn decoration(key: str) -> bool { key == "separator" || key == "break" || key == "colors" }
+priv fn decoration(key: str) -> bool { key == "separator" || key == "break" || key == "colors" || key == "system" || key == "hardware" || key == "usage" }
 
 priv fn valid(keys: Vec<str>) -> bool {
-    let available = defaults().split(",")
+    let available = available_keys().split(",")
     let seen = Set.new<str>()
     for key in keys {
         if decoration(key) { continue }
@@ -37,11 +45,14 @@ priv fn valid(keys: Vec<str>) -> bool {
 }
 
 priv fn validate(cfg: Settings) -> str {
-    if !valid(cfg.modules) { return "expected unique fields from ${defaults()} and optional break,separator,colors" }
+    if !valid(cfg.modules) { return "expected unique fields from ${available_keys()} and optional break,separator,colors,system,hardware,usage" }
     if cfg.width < 4 || cfg.width > 120 { return "logo width must be 4–120" }
     if cfg.padding > 32 || cfg.key_width > 64 || cfg.accent > 255 { return "padding, keyWidth or accent out of range" }
     if cfg.position != "left" && cfg.position != "right" && cfg.position != "top" { return "invalid logo position" }
-    let modes: Vec<str> = ["auto","image","custom","blocks","ascii","none"]
+    if !cfg.theme.is_empty() && !themes().split(",").contains(cfg.theme) { return "invalid theme" }
+    if cfg.bar_width < 2 || cfg.bar_width > 40 { return "barWidth must be 2–40" }
+    if cfg.quality != "auto" && cfg.quality != "standard" && cfg.quality != "high" { return "invalid logo quality" }
+    let modes: Vec<str> = ["auto","image","custom","blocks","ascii","classic","shaded","braille","none"]
     if !modes.contains(cfg.mode) { return "invalid logo type" }
     if cfg.source.is_empty() { return "empty logo source" }
     if cfg.separator.len() > 128 { return "separator is too long" }
@@ -49,6 +60,11 @@ priv fn validate(cfg: Settings) -> str {
         if c < 32 || (c >= 127 && c <= 159) { return "control character in separator" }
     }
     ""
+}
+
+priv fn env_background() -> u64 needs { std.sys.Env } {
+    let parts = system.env("COLORFGBG", "0").split(";")
+    std.num.parse_u64(parts[parts.len()-1]) ?? 0
 }
 
 priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.os.Libc, system.Darwin, devices.Registry } fails { std.sys.IoError } {
@@ -63,8 +79,10 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
         }
         match arg {
             "-h" | "--help" => { std.sys.Stdio.write_out(usage())?; return "" },
-            "--logo" | "--logo-type" | "--logo-width" | "--logo-position" | "--logo-padding" |
+            "--list-logos" => { std.sys.Stdio.write_out("${logo.names()}\n")?; return "" },
+            "--theme" | "--preset" | "--logo-quality" | "--logo" | "--logo-type" | "--logo-width" | "--logo-position" | "--logo-padding" |
             "--config" | "--modules" => pending = arg.clone(),
+            "--icons" | "--no-icons" | "--border" | "--no-border" | "--bars" | "--no-bars" |
             "--json" | "--no-logo" | "--no-color" | "--no-config" | "--gen-config" => flags.insert(arg.clone(), ""),
             _ => return "unknown argument. Try --help",
         }
@@ -86,6 +104,22 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
         let src = bytes.to_str() ?? return "config must be UTF-8"
         let error = parse_config(src, mut cfg) ?? return "invalid JSONC or incorrect option type in config"
         if !error.is_empty() { return error }
+    }
+    if flags.lookup("--preset") is .Some(name) {
+        let problem = preset(name, mut cfg)
+        if !problem.is_empty() { return problem }
+    }
+    if flags.lookup("--theme") is .Some(theme) { cfg.theme = theme }
+    if flags.lookup("--logo-quality") is .Some(quality) { cfg.quality = quality }
+    if flags.contains("--icons") { cfg.icons = true }
+    if flags.contains("--no-icons") { cfg.icons = false }
+    if flags.contains("--bars") { cfg.bars = true }
+    if flags.contains("--no-bars") { cfg.bars = false }
+    if flags.contains("--border") { cfg.border = true }
+    if flags.contains("--no-border") { cfg.border = false }
+    if cfg.theme == "auto" {
+        let bg = env_background()
+        cfg.theme = if bg == 7 || bg == 15 { "light" } else { "dark" }
     }
     if flags.lookup("--logo") is .Some(source) {
         cfg.source = source
@@ -118,18 +152,19 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
         let cols = size.cols.to_u64()
         let rows = size.rows.to_u64()
         if cols >= 4 {
+            cfg.screen_cols = cols
             cfg.width = std.num.min(cfg.width, cols)
-            for key in fields.keys_view() {
-                let value = fields.get(key) ?? ""
-                let span = std.num.max(cfg.key_width, key.len()) + cfg.separator.len() + value.len()
-                if span + cfg.width + cfg.padding > cols { cfg.position = "top" }
-                if span > cols { backend = "" }
-            }
         }
-        if rows > 0 { cfg.screen_rows = rows }
+        cfg.screen_rows = rows
+    }
+    let panel = output.panel(fields,cfg)
+    cfg.text_rows = panel.height
+    if cfg.screen_cols > 0 {
+        if panel.width+cfg.width+cfg.padding > cfg.screen_cols { cfg.position = "top" }
+        if panel.width > cfg.screen_cols { backend = "" }
     }
     let .Some(art) = logo.load(cfg, backend) else { return "unknown logo or invalid PNG (maximum 8 MiB, 16 megapixels)" }
-    std.sys.Stdio.write_out(output.layout(fields, cfg, art))?
+    std.sys.Stdio.write_out(output.compose(panel, cfg, art))?
     ""
 }
 

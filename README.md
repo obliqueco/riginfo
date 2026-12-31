@@ -17,18 +17,37 @@ blood build --release -o bloodfetch
 
 For development, use `blood run -- --no-color`. Run `blood check`, `blood test` and `blood lint` after changes.
 
+## Presets and themes
+
+```sh
+./bloodfetch --preset blood
+./bloodfetch --preset classic --logo linux
+./bloodfetch --preset nord --logo arch --logo-type braille
+./bloodfetch --preset catppuccin --no-icons
+./bloodfetch --theme auto --bars --border
+```
+
+Choose `minimal` for six lines, `classic` for a detailed summary with ASCII art, or `blood`, `catppuccin`, `nord` and `tokyo-night` for framed sections and gradient meters. Presets apply after the config file. Individual CLI options take precedence. Use `--no-icons` if your font lacks Nerd Font glyphs. Toggle meters and frames with `--bars`, `--no-bars`, `--border` and `--no-border`.
+
+For just the palette, use `--theme` with `classic`, `blood`, `catppuccin`, `nord`, `tokyo-night`, `dark`, `light` or `auto`. Auto selects light for a white background reported via COLORFGBG (7 or 15), and dark otherwise. Try [the example layout](examples/nord.jsonc) with `./bloodfetch --config examples/nord.jsonc`.
+
 ## Logos
 
 ```sh
-./bloodfetch --logo macos
+./bloodfetch --list-logos
+./bloodfetch --logo macos --logo-quality high --logo-width 38
+./bloodfetch --logo blood --logo-type classic
+./bloodfetch --logo mint --logo-type shaded
 ./bloodfetch --logo blood --logo-width 20 --logo-position right
 ./bloodfetch --logo arch --logo-type ascii
 ./bloodfetch --logo ubuntu --logo-type blocks
 ./bloodfetch --logo ~/Pictures/avatar.png --logo-position top --logo-padding 1
 ```
 
-Choose `auto` (macOS), `macos`, `apple`, `arch`, `ubuntu`, `fedora`, `debian`, `nixos`, `windows`, `blood`, `none` or a PNG path. Artwork selection is independent of OS detection. See [logo sources](LOGOS.md).
+Choose `auto` (macOS), `macos`, `apple`, `arch`, `ubuntu`, `fedora`, `debian`, `nixos`, `windows`, `blood`, `linux`, `mint`, `alpine`, `gentoo`, `manjaro`, `opensuse`, `freebsd`, `popos`, `none` or a PNG path. Artwork selection is independent of OS detection. See [logo sources](LOGOS.md).
 
+- **Quality** defaults to `auto`, which uses 768 × 768 PNGs for inline graphics and 192 × 192 for text. Force either size with `--logo-quality high` or `--logo-quality standard`. Custom files retain their original resolution.
+- **Art styles** include `classic` for hand-drawn ASCII (Apple, Arch, Linux, Windows and Blood), `shaded` for a ten-character density ramp and `braille` for eight dots per cell. Classic falls back to scalable ASCII for other marks or when the drawing exceeds the requested width.
 - **Image output** uses the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/) for Ghostty, Kitty and WezTerm, and [inline images](https://iterm2.com/documentation-images.html) for iTerm2. Detection uses TERM and TERM_PROGRAM. The modes `auto`, `image` and `custom` prefer inline images and fall back to Unicode blocks. The source determines which PNG to use.
 - **Text output** uses `blocks` for half-block pixels or `ascii` for printable ASCII art. These work in terminals without inline graphics. Piping, disabling color, screen/tmux and short windows suppress image commands. Narrow windows stack the logo above the fields.
 - **Sizing** uses 4–120 columns and a gap of 0–32 columns (rows for top placement). Height assumes two square pixels per character cell, capped at 60 rows. PNGs are limited to 8 MiB and 16,777,216 pixels.
@@ -59,11 +78,26 @@ The file accepts JSON with line and block comments (up to 1 MiB). All sections a
 }
 ```
 
-`accent` is a 256-color palette index (0–255). `keyWidth` is the minimum label width (0–64). The display separator follows each padded key. Module lists accept repeatable `separator` (horizontal rule), `break` (blank row) and `colors` (terminal swatches) alongside at least one unique data field. JSON skips all decorations and logo loading.
+The logo section accepts `quality` and all the CLI logo types. The display section accepts `theme`, `icons`, `bars`, `border` and `barWidth` (2–40). Use `system`, `hardware` and `usage` in the module list to insert section headings.
+
+`accent` is a 256-color palette index (0–255) used when no RGB theme is set. `keyWidth` is the minimum label width (0–64). The display separator follows each padded key. Module lists accept repeatable `separator` (horizontal rule), `break` (blank row) and `colors` (terminal swatches) alongside at least one unique data field. JSON skips all decorations and logo loading.
 
 ## Output
 
 The default order is `title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,shell,terminal`. Pass a comma-separated list without spaces to select and reorder fields. Unknown or duplicate fields and invalid arguments exit with status 2. Only selected modules run.
+
+Additional modules are opt-in. For example, run `./bloodfetch --modules host,display,wm,packages,shell,font,swap,locale`.
+
+| Key | Reading |
+| --- | --- |
+| host | Marketing name from the Apple device tree, when available |
+| display | Each active CoreGraphics mode in backing pixels with reported refresh rate. Scaled modes can differ from physical panel resolution. |
+| wm | Standard macOS compositor name |
+| packages | Installed Homebrew formula and cask directories under the selected prefix |
+| swap | Used and allocated swap from vm.swapusage |
+| localip | Primary local IPv4 from SystemConfiguration. Omitted from presets to keep screenshots private. |
+| font | TERMINAL_FONT override or Ghostty font-family and font-size from standard config paths with [Ghostty defaults](https://ghostty.org/docs/config). Does not resolve includes, launch overrides or live zoom. |
+| locale | LC_ALL, LC_MESSAGES or LANG, in priority order |
 
 - The title uses the login environment and short hostname. Omit it when sharing output publicly.
 - Model is the hardware identifier. CPU count is logical processors. Uptime comes from the boot timestamp.
@@ -71,7 +105,7 @@ The default order is `title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,s
 - Memory shows used and installed GiB. Like [Fastfetch on macOS](https://github.com/fastfetch-cli/fastfetch/blob/dev/src/detection/memory/memory_apple.c), it subtracts free pages excluding speculative pages, plus file-backed cache, from total RAM.
 - Disk shows total capacity minus space available to the user on the startup filesystem. On APFS this includes space consumed by other volumes in the shared container. Values can differ from Finder, which can count purgeable storage as available.
 - Battery shows the internal battery percentage and power state. Machines without an AppleSmartBattery service report unavailable.
-- Shell comes from SHELL. Terminal uses TERM_PROGRAM with TERM as a fallback, so it can show a terminal type such as dumb in a noninteractive session.
+- Shell comes from SHELL. System zsh uses the installed module directory for its version. Other shells use exported version variables when available. Terminal uses TERM_PROGRAM with TERM as a fallback, so it can show a terminal type such as dumb in a noninteractive session.
 - Use `--no-color` or set a nonempty NO_COLOR to suppress ANSI colors. Redirected output and TERM=dumb disable colors automatically. Use `--no-logo` to hide the Unicode art.
 - JSON is a single object of display strings without styling. Unavailable readings use "unknown".
 
@@ -81,6 +115,7 @@ The default order is `title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,s
 - [System detection and dispatch](src/macos.blood), [memory](src/memory.blood) and [disk](src/disk.blood)
 - [IOKit registry access](src/registry.blood), [GPU](src/gpu.blood) and [battery](src/battery.blood)
 - [Value formatting](src/format.blood) and [terminal rendering](src/render.blood)
-- [Tests](src/fetch_tests.blood)
+- [Desktop](src/desktop.blood), [session](src/session.blood), [themes](src/themes.blood) and [text art](src/text_art.blood)
+- [Core tests](src/fetch_tests.blood) and [feature tests](src/feature_tests.blood)
 
-To add a field, register its name in `defaults()` and add a matching case to `detect()`. Both output modes share the readings.
+To add a field, register its name in `available_keys()` or `defaults()` and add a matching case to `detect()`. Both output modes share the readings.

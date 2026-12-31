@@ -21,8 +21,8 @@ priv fn cells(s: str) -> u64 {
 
 priv struct Row { text: str, width: u64 }
 
-priv fn field(key: str, value: str, cfg: bloodfetch.Settings) -> Row {
-    let accent = if cfg.color { "\x1b[1;38;5;${cfg.accent}m" } else { "" }
+priv fn field(key: str, value: str, cfg: bloodfetch.Settings, step: u64) -> Row {
+    let accent = tint(cfg, step)
     let reset = if cfg.color { "\x1b[0m" } else { "" }
     if key == "break" { return Row { text: "", width: 0 } }
     if key == "separator" { return Row { text: "${accent}────────────────$reset", width: 16 } }
@@ -35,20 +35,83 @@ priv fn field(key: str, value: str, cfg: bloodfetch.Settings) -> Row {
         return Row { text: swatches, width: if cfg.color { 16 } else { 0 } }
     }
     if key == "title" { return Row { text: "$accent$value$reset", width: cells(value) } }
+    if key == "system" || key == "hardware" || key == "usage" {
+        let label = std.text.ascii_upper_str(key)
+        return Row { text: "${accent}─ $label ─$reset", width: key.len()+4 }
+    }
+    let symbol = if cfg.icons { "${icon(key)} " } else { "" }
+    let extra: u64 = if cfg.icons { 2 } else { 0 }
+    let bar = ""
+    let bar_cells: u64 = 0
+    if cfg.bars && (key == "memory" || key == "disk" || key == "swap" || key == "battery") {
+        if percent(value) is .Some(n) {
+            bar = meter(n, cfg)
+            bar_cells = cfg.bar_width+2
+        }
+    }
     let width = std.num.max(cfg.key_width, key.len())
     let gap = spaces(width - key.len())
-    Row { text: "$accent$key$reset$gap${cfg.separator}$value", width: width + cells(cfg.separator) + cells(value) }
+    Row { text: "$accent$symbol$key$reset$gap${cfg.separator}$bar$value", width: extra + width + cells(cfg.separator) + bar_cells + cells(value) }
 }
 
-pub fn layout(fields: Map<str, str>, cfg: bloodfetch.Settings, art: bloodfetch.logo.Art) -> str {
+priv fn repeat(glyph: str, n: u64) -> str {
+    let s = ""
+    for _ in 0..n { s.push(glyph) }
+    s
+}
+
+priv fn frame(lines: Vec<Row>, widest: u64, cfg: bloodfetch.Settings) -> Vec<Row> {
+    let reset = if cfg.color { "\x1b[0m" } else { "" }
+    let rule = repeat("─", widest+2)
+    let result: Vec<Row> = []
+    result.push(Row { text: "${tint(cfg,0)}╭$rule╮$reset", width: widest+4 })
+    for i in 0..lines.len() {
+        let edge = tint(cfg,(i+1)*100/(lines.len()+1))
+        let pad = spaces(widest-lines[i].width)
+        result.push(Row { text: "$edge│$reset ${lines[i].text}$pad $edge│$reset", width: widest+4 })
+    }
+    result.push(Row { text: "${tint(cfg,100)}╰$rule╯$reset", width: widest+4 })
+    result
+}
+
+pub struct Panel { priv lines: Vec<Row>, width: u64, height: u64 }
+
+pub fn panel(fields: Map<str, str>, cfg: bloodfetch.Settings) -> Panel {
     let lines: Vec<Row> = []
     let widest: u64 = 0
-    for key in cfg.modules {
+    for i in 0..cfg.modules.len() {
+        let key = cfg.modules[i]
         if key == "colors" && !cfg.color { continue }
-        let row = field(key, clean(fields.get(key) ?? ""), cfg)
+        let step = i*100/std.num.max(1,cfg.modules.len()-1)
+        let value = clean(fields.get(key) ?? "")
+        if key == "display" {
+            let screens = value.split(", ")
+            for j in 0..screens.len() {
+                let row = field(key, screens[j], cfg, step)
+                widest = std.num.max(widest, row.width)
+                lines.push(move row)
+            }
+            continue
+        }
+        let row = field(key, value, cfg, step)
         widest = std.num.max(widest, row.width)
         lines.push(move row)
     }
+    if !cfg.color && !cfg.modules.is_empty() && cfg.modules[cfg.modules.len()-1] == "colors" &&
+       !lines.is_empty() && lines[lines.len()-1].text.is_empty() {
+        let _ = lines.pop() ?? Row { text: "", width: 0 }
+    }
+    if cfg.border && (cfg.screen_cols == 0 || widest+4 <= cfg.screen_cols) {
+        lines = frame(lines, widest, cfg)
+        widest += 4
+    }
+    let height = lines.len()
+    Panel { lines, width: widest, height }
+}
+
+pub fn compose(panel_data: Panel, cfg: bloodfetch.Settings, art: bloodfetch.logo.Art) -> str {
+    let lines = panel_data.lines
+    let widest = panel_data.width
     let height = art.rows.len()
     let stacked = cfg.position == "top" && height > 0
     let right = cfg.position == "right"

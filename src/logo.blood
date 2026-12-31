@@ -87,7 +87,19 @@ priv fn raster(img: image.Image, ascii: bool, color: bool) -> Vec<str> {
 pub fn load(cfg: bloodfetch.Settings, backend: str) -> Option<Art> needs { std.sys.Fs } {
     if cfg.mode == "none" || cfg.source == "none" { return .Some(Art {}) }
     let name = if cfg.source == "auto" || cfg.source == "apple" { "macos" } else { cfg.source.clone() }
-    let data = embedded(name)
+    if cfg.mode == "classic" {
+        if classic(name, cfg) is .Some(art) { return .Some(art) }
+    }
+    let graphics = cfg.color && !backend.is_empty() && (cfg.mode == "image" || cfg.mode == "auto" || cfg.mode == "custom")
+    let hd = cfg.quality == "high" || (cfg.quality == "auto" && graphics)
+    let data = if hd { high_res(name) } else { embedded(name) }
+    // Built-ins have known square dimensions. Transmit pre-encoded bytes
+    // directly, without allocating a full RGBA image on the hot path.
+    let built_height = (cfg.width+1)/2
+    if graphics && !data.is_empty() && fits_screen(cfg,built_height) {
+        return .Some(Art { width: cfg.width, rows: Vec.filled<str>(built_height,""),
+            graphic: transmit(data,backend,cfg.width,built_height) })
+    }
     let bytes: Vec<u8> = []
     if data.is_empty() {
         let file = std.sys.Fs.read_regular_bounded(name, 8388608) ?? return .None
@@ -100,13 +112,25 @@ pub fn load(cfg: bloodfetch.Settings, backend: str) -> Option<Art> needs { std.s
     let h = img.h.to_u64()
     let width = std.num.max(1, std.num.min(cfg.width, 120*w/h))
     let height = std.num.clamp((width*h + w)/(2*w), 1, 60)
-    let rows = if cfg.position == "top" { height + cfg.padding + cfg.modules.len() }
-               else { std.num.max(height, cfg.modules.len()) }
-    let fits = cfg.screen_rows == 0 || rows < cfg.screen_rows
-    if fits && cfg.color && !backend.is_empty() && cfg.mode != "ascii" && cfg.mode != "blocks" {
-        if data.is_empty() { data = encode(bytes) }
-        return .Some(Art { width, rows: Vec.filled<str>(height, ""), graphic: transmit(data, backend, width, height) })
+    if graphics && fits_screen(cfg,height) {
+        return .Some(Art { width, rows: Vec.filled<str>(height, ""), graphic: transmit(encode(bytes), backend, width, height) })
     }
-    let small = image.resize(img, width.to_u32(), (2*height).to_u32()) ?? return .None
-    .Some(Art { width, rows: raster(small, cfg.mode == "ascii", cfg.color) })
+    let sx: u64 = if cfg.mode == "braille" { 2 } else { 1 }
+    let sy: u64 = if cfg.mode == "shaded" { 1 } else { 2*sx }
+    let small = image.resize(img, (sx*width).to_u32(), (sy*height).to_u32()) ?? return .None
+    let rows = match cfg.mode {
+        "braille" => braille(small,cfg.color),
+        "shaded" => shaded(small,cfg.color),
+        _ => raster(small, cfg.mode == "ascii" || cfg.mode == "classic", cfg.color),
+    }
+    .Some(Art { width, rows })
 }
+
+priv fn fits_screen(cfg: bloodfetch.Settings, height: u64) -> bool {
+    let text = if cfg.text_rows > 0 { cfg.text_rows } else { cfg.modules.len() }
+    let rows = if cfg.position == "top" { height + cfg.padding + text }
+               else { std.num.max(height, text) }
+    cfg.screen_rows == 0 || rows < cfg.screen_rows
+}
+
+pub fn names() -> str { "macos arch ubuntu fedora debian nixos windows blood linux mint alpine gentoo manjaro opensuse freebsd popos" }

@@ -41,7 +41,7 @@ pub fn env(key: str, fallback: str) -> str needs { std.sys.Env } {
     value
 }
 
-pub fn detect(key: str) -> str needs { Darwin, bloodfetch.devices.Registry, std.sys.Env } {
+pub fn detect(key: str) -> str needs { Darwin, bloodfetch.devices.Registry, std.sys.Env, std.sys.Fs } {
     match key {
         "title" => {
             let user = env("USER", env("LOGNAME", "unknown"))
@@ -74,10 +74,15 @@ pub fn detect(key: str) -> str needs { Darwin, bloodfetch.devices.Registry, std.
         "memory" => memory(),
         "disk" => disk(),
         "battery" => bloodfetch.devices.battery(),
-        "shell" => {
-            let parts = env("SHELL", "unknown").split("/")
-            parts[parts.len()-1].clone()
-        },
+        "shell" => shell(),
+        "host" => bloodfetch.devices.product(),
+        "display" => bloodfetch.devices.displays(),
+        "wm" => "Quartz Compositor",
+        "packages" => packages(),
+        "swap" => swap(),
+        "localip" => bloodfetch.devices.local_ip(),
+        "font" => terminal_font(),
+        "locale" => env("LC_ALL", env("LC_MESSAGES", env("LANG", "C"))),
         "terminal" => env("TERM_PROGRAM", env("TERM", "unknown")),
         _ => "unknown",
     }

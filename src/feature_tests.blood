@@ -1,0 +1,103 @@
+namespace bloodfetch
+
+test "extra fields stay selectable without exposing local addresses by default" {
+    assert valid(available_keys().split(","))
+    assert valid(["host","display","wm","packages","swap","font","localip","locale"])
+    assert !defaults().contains("localip")
+    for name in ["minimal","classic","blood","catppuccin","nord","tokyo-night"] {
+        let cfg = Settings {}
+        assert preset(name, mut cfg) == ""
+        assert validate(cfg) == ""
+        assert !cfg.modules.contains("localip")
+    }
+}
+
+test "style options parse and remain bounded" {
+    let cfg = Settings { modules: ["os"] }
+    let src = r#"{"display":{"theme":"nord","icons":true,"bars":true,"border":true,"barWidth":7},"logo":{"quality":"high"}}"#
+    assert parse_config(src, mut cfg)? == ""
+    assert validate(cfg) == ""
+    assert cfg.theme == "nord" && cfg.icons && cfg.bars && cfg.border
+    assert cfg.quality == "high" && cfg.bar_width == 7
+    cfg.bar_width = 1
+    assert validate(cfg) != ""
+    cfg.bar_width = 10
+    cfg.theme = "missing"
+    assert validate(cfg) != ""
+}
+
+namespace bloodfetch.system
+
+test "read Ghostty font values without treating comments as settings" {
+    let family = "default"
+    let size = "13"
+    font_settings("# font-size = 2\nfont-family = \"Example Mono\"\nfont-size=14.5",mut family,mut size)
+    assert family == "Example Mono"
+    assert size == "14.5"
+}
+
+namespace bloodfetch.output
+
+test "usage percentages and meters cover both ends" {
+    assert percent("10 / 20 GiB (50%)") == .Some(50)
+    assert percent("100% (charged)") == .Some(100)
+    assert percent("disabled").is_none()
+    assert percent("101%").is_none()
+    let cfg = bloodfetch.Settings { color: false, bar_width: 4 }
+    assert meter(0,cfg) == "────  "
+    assert meter(50,cfg) == "━━──  "
+    assert meter(100,cfg) == "━━━━  "
+}
+
+test "actual panel size includes multiple display rows and borders" {
+    let fields = Map.new<str,str>()
+    fields.insert("display","A, B, C")
+    let cfg = bloodfetch.Settings { modules: ["display"], color: false, border: true }
+    let result = panel(fields,cfg)
+    assert result.height == 5
+    for row in result.lines { assert cells(row.text) == result.width }
+    cfg.screen_cols = 12
+    assert panel(fields,cfg).height == 3
+}
+
+test "gradients retain distinct endpoints and no-color remains clean" {
+    let cfg = bloodfetch.Settings { theme: "blood" }
+    assert tint(cfg,0) != tint(cfg,100)
+    assert tint(cfg,0).contains("255;146;151")
+    cfg.color = false
+    assert tint(cfg,100) == ""
+}
+
+namespace bloodfetch.logo
+
+test "all marks include 192px and 768px PNGs" {
+    for key in names().split(" ") {
+        for hd in [true,false] {
+            let data = if hd { high_res(key) } else { embedded(key) }
+            let bytes = std.enc.base64_decode_vec(data,.Standard)?
+            let img = image.png_decode(bytes, image.Caps {}, .Libpng)?
+            let width: u32 = if hd { 768 } else { 192 }
+            assert img.w == width && img.h == width
+        }
+    }
+}
+
+test "classic drawings and high-density text keep a consistent width" {
+    provide { std.sys.MemFs } {
+        for mode in ["classic","shaded","braille"] {
+            for key in ["linux","macos","arch","blood","windows","alpine"] {
+                let cfg = bloodfetch.Settings { source: key.clone(), mode: mode.clone(), color: false }
+                let art = load(cfg, "kitty").unwrap_or(Art {})
+                assert art.graphic.is_empty() && !art.rows.is_empty()
+                for line in art.rows {
+                    let count: u64 = 0
+                    for c in line.chars() {
+                        if mode != "braille" { assert c < 128 }
+                        count += 1
+                    }
+                    assert count == art.width
+                }
+            }
+        }
+    }
+}

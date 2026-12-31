@@ -1,0 +1,62 @@
+namespace bloodfetch.devices
+
+pub fn product() -> str needs { Registry } {
+    let entry = Registry.path(0, c"IODeviceTree:/product")
+    if entry == 0 { return "unknown" }
+    defer { let _ = Registry.close(entry) }
+    let size: u32 = 256
+    let bytes = Vec.filled<u8>(256, 0)
+    if Registry.raw(entry, c"product-name", mut bytes, mut size) != 0 || size > 256 { return "unknown" }
+    let end = for i in 0..size.to_u64() { if bytes[i] == 0 { break i } } else { size.to_u64() }
+    std.text.from_utf8_slice(bytes.view_of()[0..end]) ?? "unknown"
+}
+
+priv fn display(id: u32) -> str needs { Registry } {
+    let mode = Registry.mode(id)
+    if mode == 0 { return "unknown" }
+    defer Registry.drop_mode(mode)
+    let w = Registry.width(mode)
+    let h = Registry.height(mode)
+    let hz = Registry.rate(mode)
+    let size = "${w}×$h mode"
+    if hz > 0.0 && hz < 10000.0 { size.push(" @ ${(hz+0.5).to_u64()} Hz") }
+    size
+}
+
+pub fn displays() -> str needs { Registry } {
+    let ids = Vec.filled<u32>(32, 0)
+    let count: u32 = 0
+    if Registry.active(32, mut ids, mut count) != 0 || count == 0 { return "unavailable" }
+    let names: Vec<str> = []
+    for i in 0..count.to_u64() { names.push(display(ids[i])) }
+    std.text.join(names, ", ")
+}
+
+// The dynamic store exposes the current primary service without a network request.
+priv fn store(key: str) -> u64 needs { Registry } {
+    let name = Registry.utf8(0, key, 0x08000100, 0)
+    if name == 0 { return 0 }
+    defer Registry.release(name)
+    Registry.copy_value(0, name)
+}
+
+priv fn member(dict: u64, name: std.ffi.CStr) -> u64 needs { Registry } {
+    if Registry.kind(dict) != Registry.dict_kind() { return 0 }
+    let key = Registry.string(0, name, 0x08000100)
+    if key == 0 { return 0 }
+    defer Registry.release(key)
+    Registry.lookup(dict, key)
+}
+
+pub fn local_ip() -> str needs { Registry } {
+    let global = store("State:/Network/Global/IPv4")
+    if global == 0 { return "offline" }
+    defer Registry.release(global)
+    let primary = string_value(member(global, c"PrimaryService"))
+    let service = store("State:/Network/Service/$primary/IPv4")
+    if service == 0 { return "unavailable" }
+    defer Registry.release(service)
+    let list = member(service, c"Addresses")
+    if list == 0 || Registry.kind(list) != Registry.array_kind() || Registry.count(list) < 1 { return "unavailable" }
+    string_value(Registry.item(list, 0))
+}

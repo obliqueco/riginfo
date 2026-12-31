@@ -10,6 +10,14 @@ pub struct Settings {
     key_width: u64 = 8
     accent: u64 = 203
     color: bool = true
+    theme: str = ""
+    icons: bool = false
+    border: bool = false
+    bars: bool = false
+    bar_width: u64 = 10
+    quality: str = "auto"
+    text_rows: u64 = 0
+    screen_cols: u64 = 0
     screen_rows: u64 = 0
     modules: Vec<str> = []
 }
@@ -19,9 +27,10 @@ priv fn sample() -> str {
   // Built-in name or a PNG path. Use "none" to hide the logo.
   "logo": {
     "source": "auto", "type": "auto", "position": "left",
-    "width": 24, "padding": 3
+    "width": 24, "padding": 3, "quality": "auto"
   },
   "display": {
+    "theme": "auto", "icons": false, "bars": true, "barWidth": 10, "border": false,
     "color": true, "accent": 203, "separator": "  ", "keyWidth": 8
   },
   "modules": [
@@ -98,6 +107,12 @@ priv fn parse_config(src: str, mut cfg: Settings) -> str fails { std.json.Bad } 
             let v = field.value
             match path {
                 "logo.source" => cfg.source = v.as_str()?,
+                "logo.quality" => cfg.quality = v.as_str()?,
+                "display.theme" => cfg.theme = v.as_str()?,
+                "display.icons" => cfg.icons = v.as_bool()?,
+                "display.bars" => cfg.bars = v.as_bool()?,
+                "display.barWidth" => cfg.bar_width = v.as_u64()?,
+                "display.border" => cfg.border = v.as_bool()?,
                 "logo.type" => cfg.mode = v.as_str()?,
                 "logo.position" => cfg.position = v.as_str()?,
                 "logo.width" => cfg.width = v.as_u64()?,

@@ -1,0 +1,143 @@
+namespace bloodfetch.logo
+
+// Hand-lettered logos keep punctuation and negative space at a fixed size.
+// Custom files and marks without a template use the scalable ASCII renderer.
+priv fn drawing(name: str) -> Vec<str> {
+    match name {
+        "macos" => [
+            "              .:'",
+            "            .:' /",
+            "           /___'",
+            "     .---.     .---.",
+            "   .'     '---'     '.",
+            "  /                .-'",
+            " ;                (",
+            " |                 \\",
+            "  \\                 '-.",
+            "   '.                /",
+            "     \\    .---.    /",
+            "      '---'   '---'",
+        ],
+        "arch" => [
+            "           /\\",
+            "          /  \\",
+            "         /    \\",
+            "        /      \\",
+            "       /'-.     \\",
+            "      /          \\",
+            "     /     __     \\",
+            "    /     /  \\     \\",
+            "   /     |    |     \\",
+            "  /   .-'      '-.   \\",
+            " /.-'              '-.\\",
+        ],
+        "linux" => [
+            "        .---.",
+            "       /     \\",
+            "       |o_o  |",
+            "       |:_/  |",
+            "      //   \\ \\",
+            "     (|     | )",
+            "    /'\\_   _/`\\",
+            "    \\___)=(___/",
+        ],
+        "blood" => [
+            "          /\\",
+            "         /  \\",
+            "        /    \\",
+            "      .'      '.",
+            "     /  .       \\",
+            "    /  /         \\",
+            "   |  (           |",
+            "   |   '._        |",
+            "    \\     '      /",
+            "     '.        .'",
+            "       '------'",
+        ],
+        "windows" => [
+            "            .--------.",
+            "  .-------. |########|",
+            "  |#######| |########|",
+            "  |#######| |########|",
+            "  '-------' '--------'",
+            "  .-------. .--------.",
+            "  |#######| |########|",
+            "  |#######| |########|",
+            "  '-------' |########|",
+            "            '--------'",
+        ],
+        _ => [],
+    }
+}
+
+priv fn classic(name: str, cfg: bloodfetch.Settings) -> Option<Art> {
+    let lines = drawing(name)
+    if lines.is_empty() { return .None }
+    let width: u64 = 0
+    for line in lines { width = std.num.max(width, line.len()) }
+    if width > cfg.width { return .None }
+    let rows: Vec<str> = []
+    let rainbow: Vec<u64> = [76, 220, 208, 196, 134, 39]
+    let reds: Vec<u64> = [217,210,210,203,203,196,196,160,160,124,124]
+    for i in 0..lines.len() {
+        let row = ""
+        if cfg.color {
+            let color: u64 = match name {
+                "macos" => rainbow[i*6/lines.len()],
+                "blood" => reds[i*reds.len()/lines.len()],
+                "linux" => 220,
+                _ => 39,
+            }
+            row.push("\x1b[1;38;5;${color}m")
+        }
+        row.push(lines[i])
+        if cfg.color { row.push("\x1b[0m") }
+        for _ in lines[i].len()..width { row.push(" ") }
+        rows.push(move row)
+    }
+    .Some(Art { width, rows })
+}
+
+priv fn shaded(img: image.Image, color: bool) -> Vec<str> {
+    let ramp: Vec<str> = [" ", ".", ":", "-", "=", "+", "*", "#", "%", "@"]
+    let p = img.pixels
+    let rows: Vec<str> = []
+    for y in 0..img.h.to_u64() {
+        let line = ""
+        for x in 0..img.w.to_u64() {
+            let k = 4*(y*img.w.to_u64()+x)
+            let light = (p[k].to_u64()+2*p[k+1].to_u64()+p[k+2].to_u64())/4
+            let level = (p[k+3].to_u64()*(255+light)*9+65025)/130050
+            if color && level > 0 { line.push(paint(p,k,38)) }
+            line.push(ramp[level])
+            if color && level > 0 { line.push("\x1b[0m") }
+        }
+        rows.push(move line)
+    }
+    rows
+}
+
+priv fn braille(img: image.Image, color: bool) -> Vec<str> {
+    let bits: Vec<u64> = [1,8,2,16,4,32,64,128]
+    let w = img.w.to_u64()
+    let p = img.pixels
+    let rows: Vec<str> = []
+    for y in 0..(img.h.to_u64()/4) {
+        let row = ""
+        for x in 0..(w/2) {
+            let mask: u64 = 0
+            let ink: u64 = 0
+            for j in 0..8 {
+                let k = 4*((4*y+j/2)*w+2*x+j%2)
+                if p[k+3] >= 112 { mask += bits[j]; ink = k }
+            }
+            if mask == 0 { row.push(" "); continue }
+            if color { row.push(paint(p,ink,38)) }
+            let .Some(glyph) = std.text.Char.check((10240+mask).to_u32()) else { continue }
+            std.text.push_char(mut row,glyph)
+            if color { row.push("\x1b[0m") }
+        }
+        rows.push(move row)
+    }
+    rows
+}

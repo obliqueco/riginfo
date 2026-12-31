@@ -30,6 +30,10 @@ test "modules must be unique and known" {
 
 namespace bloodfetch.output
 
+priv fn layout(fields: Map<str,str>, cfg: bloodfetch.Settings, art: bloodfetch.logo.Art) -> str {
+    compose(panel(fields,cfg), cfg, art)
+}
+
 test "plain layout preserves selection order and aligns values" {
     let fields = Map.new<str, str>()
     fields.insert("memory", "16 GiB")

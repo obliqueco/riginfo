@@ -1,0 +1,98 @@
+namespace bloodfetch
+
+priv fn themes() -> str { "auto,dark,light,blood,catppuccin,nord,tokyo-night,classic" }
+
+priv fn preset(name: str, mut cfg: Settings) -> str {
+    match name {
+        "minimal" => {
+            cfg.mode = "none"
+            cfg.modules = "title,os,host,cpu,memory,uptime".split(",")
+        },
+        "classic" => {
+            cfg.mode = "classic"
+            cfg.theme = "classic"
+            cfg.separator = ": "
+            cfg.key_width = 0
+            cfg.modules = "title,separator,os,host,kernel,uptime,packages,shell,display,wm,terminal,font,cpu,gpu,memory,swap,disk,battery,locale,break,colors".split(",")
+        },
+        "blood" | "catppuccin" | "nord" | "tokyo-night" => {
+            cfg.theme = name.clone()
+            cfg.bars = true
+            cfg.border = true
+            cfg.icons = true
+            cfg.separator = "  ›  "
+            cfg.modules = "title,system,os,host,uptime,packages,shell,terminal,hardware,cpu,gpu,usage,memory,swap,disk,battery,break,colors".split(",")
+            if name == "blood" { cfg.source = "blood" }
+        },
+        _ => return "unknown preset",
+    }
+    ""
+}
+
+namespace bloodfetch.output
+
+priv fn icon(key: str) -> str {
+    match key {
+        "os" => "", "host" | "model" => "", "kernel" => "",
+        "uptime" => "", "packages" => "", "shell" => "",
+        "display" => "", "wm" => "", "terminal" => "",
+        "font" => "", "cpu" => "", "gpu" => "󰢮",
+        "memory" => "", "swap" => "⇄", "disk" => "",
+        "battery" => "", "locale" => "", "localip" => "",
+        _ => "•",
+    }
+}
+
+priv fn blend(a: u64, b: u64, step: u64) -> u64 {
+    (a * (100-step) + b * step) / 100
+}
+
+// A pair of RGB endpoints for the label and meter gradients.
+priv fn palette(theme: str) -> (u64,u64) {
+    match theme {
+        "blood" => (0xff9297,0xed305b),
+        "catppuccin" => (0xcba6f7,0x94e2d5),
+        "nord" => (0x8fbcbb,0x81a1c1),
+        "tokyo-night" => (0xbb9af7,0x7dcfff),
+        "light" => (0x952646,0x423eac),
+        "classic" => (0x79c9ff,0x79c9ff),
+        _ => (0xff9999,0xc4a5ff),
+    }
+}
+
+priv fn tint(cfg: bloodfetch.Settings, step: u64) -> str {
+    if !cfg.color { return "" }
+    if cfg.theme.is_empty() { return "\x1b[1;38;5;${cfg.accent}m" }
+    let ends = palette(cfg.theme)
+    let r = blend(ends.0/65536, ends.1/65536, step)
+    let g = blend(ends.0/256%256, ends.1/256%256, step)
+    let b = blend(ends.0%256, ends.1%256, step)
+    "\x1b[1;38;2;$r;$g;${b}m"
+}
+
+priv fn percent(value: str) -> Option<u64> {
+    let end = value.find("%") ?? return .None
+    let start = loop (i: u64 = end) {
+        if i == 0 || !std.text.is_ascii_digit(value.byte(i-1)) { break i }
+        continue(i-1)
+    }
+    let n = std.num.parse_u64(value[start..end]) ?? return .None
+    if n > 100 { return .None }
+    .Some(n)
+}
+
+priv fn meter(n: u64, cfg: bloodfetch.Settings) -> str {
+    let text = ""
+    for i in 0..cfg.bar_width {
+        if i*100 < n*cfg.bar_width {
+            text.push(tint(cfg, i*100/(cfg.bar_width-1)))
+            text.push("━")
+        } else {
+            if cfg.color { text.push("\x1b[0;2m") }
+            text.push("─")
+        }
+    }
+    if cfg.color { text.push("\x1b[0m") }
+    text.push("  ")
+    text
+}

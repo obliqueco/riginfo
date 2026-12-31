@@ -3,6 +3,21 @@ namespace bloodfetch.devices
 // IOServiceGetMatchingService consumes its matching dictionary. Each returned
 // service and each created CF object has one reference owned by this caller.
 pub extern service Registry {
+    fn path(port: u32, value: std.ffi.CStr) -> u32 = "IORegistryEntryFromPath"
+    fn raw(entry: u32, name: std.ffi.CStr, @ptr mut data: [u8], mut size: u32) -> i32 = "IORegistryEntryGetProperty"
+    fn active(limit: u32, @ptr mut ids: [u32], mut count: u32) -> i32 = "CGGetActiveDisplayList"
+    fn mode(id: u32) -> u64 = "CGDisplayCopyDisplayMode"
+    fn width(mode: u64) -> u64 = "CGDisplayModeGetPixelWidth"
+    fn height(mode: u64) -> u64 = "CGDisplayModeGetPixelHeight"
+    fn rate(mode: u64) -> f64 = "CGDisplayModeGetRefreshRate"
+    fn drop_mode(mode: u64) = "CGDisplayModeRelease"
+    fn utf8(allocator: u64, bytes: [u8], encoding: u32, external: u8) -> u64 = "CFStringCreateWithBytes"
+    fn copy_value(store: u64, key: u64) -> u64 = "SCDynamicStoreCopyValue"
+    fn dict_kind() -> u64 = "CFDictionaryGetTypeID"
+    fn lookup(dict: u64, key: u64) -> u64 = "CFDictionaryGetValue"
+    fn array_kind() -> u64 = "CFArrayGetTypeID"
+    fn count(list: u64) -> i64 = "CFArrayGetCount"
+    fn item(list: u64, index: i64) -> u64 = "CFArrayGetValueAtIndex"
     fn matching(name: std.ffi.CStr) -> u64 = "IOServiceMatching"
     fn first(port: u32, dictionary: u64) -> u32 = "IOServiceGetMatchingService"
     fn property(device: u32, key: u64, allocator: u64, options: u32) -> u64 = "IORegistryEntryCreateCFProperty"
@@ -48,6 +63,11 @@ priv fn model(device: u32) -> str needs { Registry } {
     let object = property(device, c"model")
     if object == 0 { return "unknown" }
     defer Registry.release(object)
+    string_value(object)
+}
+
+priv fn string_value(object: u64) -> str needs { Registry } {
+    if object == 0 { return "unknown" }
     let data = Vec.filled<u8>(256, 0)
     if Registry.kind(object) != Registry.string_kind() ||
        Registry.text(object, mut data, 256, 0x08000100) == 0 { return "unknown" }

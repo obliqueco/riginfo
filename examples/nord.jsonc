@@ -1,0 +1,12 @@
+{
+  "logo": { "source": "arch", "type": "braille", "width": 28, "padding": 3 },
+  "display": {
+    "theme": "nord", "border": true, "bars": true, "barWidth": 8,
+    "icons": false, "separator": "  ›  "
+  },
+  "modules": [
+    "title", "system", "os", "host", "uptime", "packages", "shell",
+    "hardware", "cpu", "gpu", "display",
+    "usage", "memory", "swap", "disk", "battery"
+  ]
+}
