@@ -20,7 +20,7 @@ On Homebrew versions without the trust command, skip that line. Upgrade with `br
 ### Standalone binary
 
 ```sh
-curl -fsSL https://github.com/obliqueco/riginfo/releases/latest/download/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/obliqueco/riginfo/v0.1.2/install.sh | sh
 ~/.local/bin/riginfo --version
 ```
 

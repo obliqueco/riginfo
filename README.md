@@ -5,7 +5,7 @@
 ## Install
 
 ```sh
-curl -fsSL https://github.com/obliqueco/riginfo/releases/latest/download/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/obliqueco/riginfo/v0.1.2/install.sh | sh
 ```
 
 The installer verifies the download and puts `riginfo` in `~/.local/bin`. If that directory isn’t on your PATH, run `~/.local/bin/riginfo` directly.
