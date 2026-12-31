@@ -133,4 +133,4 @@ priv fn fits_screen(cfg: riginfo.Settings, height: u64) -> bool {
     cfg.screen_rows == 0 || rows < cfg.screen_rows
 }
 
-pub fn names() -> str { "macos arch ubuntu fedora debian nixos windows blood linux mint alpine gentoo manjaro opensuse freebsd popos" }
+pub fn names() -> str { "riginfo macos arch ubuntu fedora debian nixos windows blood linux mint alpine gentoo manjaro opensuse freebsd popos" }

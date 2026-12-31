@@ -19,4 +19,4 @@ data = json.load(sys.stdin)
 assert list(data) == ["os", "cpu", "memory"]
 assert all(v and v != "unknown" for v in data.values()), data'
 mkdir -p dist
-tar czf "dist/$name-$1.tar.gz" "$name" README.md LOGOS.md examples
+tar czf "dist/$name-$1.tar.gz" "$name" README.md GUIDE.md LOGOS.md examples brand

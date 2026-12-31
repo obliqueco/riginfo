@@ -1,6 +1,6 @@
 Package {
     name: "riginfo"
-    version: "0.1.0"
+    version: "0.1.1"
     entry: "riginfo.main"
     deps: [Dep { name: "image", source: .Blood }]
     ffi: Ffi {

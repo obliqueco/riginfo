@@ -1,7 +1,7 @@
 #!/bin/sh
 # Download the release for this host via the authenticated GitHub CLI.
 set -eu
-repo=TheoSlater/riginfo
+repo=obliqueco/riginfo
 dest=${RIGINFO_BIN_DIR:-"$HOME/.local/bin"}
 case "$(uname -s)/$(uname -m)" in
   Darwin/arm64) platform=macos-arm64 ;;

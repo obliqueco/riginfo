@@ -9,3 +9,5 @@ The original source icons are apple, archlinux, ubuntu, fedora, debian, nixos an
 Additional source icons are linux (#ffca32), linuxmint (#87cf55), alpinelinux (#29a2d1), gentoo (#af9aea), manjaro (#35bf83), opensuse (#73ba25), freebsd (#e94b3c) and popos (#48b9c7). Both resolutions were rendered directly from vector paths.
 
 To add a built-in, encode both sizes with `base64 -i logo.png`, add cases in `embedded()` and `high_res()`, and update `names()` and the built-in tests. To use a personal PNG, just pass `--logo ~/Pictures/logo.png`.
+
+The riginfo mark is original artwork. Its vector masters and typography credits are in [brand](brand/README.md).
