@@ -2,21 +2,21 @@
 class Riginfo < Formula
   desc "Show system information and terminal artwork on macOS and Linux"
   homepage "https://github.com/obliqueco/riginfo"
-  version "0.1.1"
+  version "0.1.2"
 
   on_macos do
     depends_on arch: :arm64
-    url "https://github.com/obliqueco/riginfo/releases/download/v0.1.1/riginfo-macos-arm64.tar.gz"
-    sha256 "718bb2ec5b461661080647b61bc430b5f2f61ac4d092948c92af1299d914e45d"
+    url "https://github.com/obliqueco/riginfo/releases/download/v0.1.2/riginfo-macos-arm64.tar.gz"
+    sha256 "296df9614af9b9ed444a73189f0295a67d273bbe210ae5eb9dcf840ea2375f73"
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/obliqueco/riginfo/releases/download/v0.1.1/riginfo-linux-arm64.tar.gz"
-      sha256 "7ab72806c14e228f974df8953ff06164032707e6d9b25570f967c9b02646d62c"
+      url "https://github.com/obliqueco/riginfo/releases/download/v0.1.2/riginfo-linux-arm64.tar.gz"
+      sha256 "9bd23181da21da7543c4d8c86e72699079e50a4e25b9ebfde3691fd4b13296d5"
     else
-      url "https://github.com/obliqueco/riginfo/releases/download/v0.1.1/riginfo-linux-x86_64.tar.gz"
-      sha256 "bcdd3575af7aa4f57e1324b1df9fc4f600928676759ac59dd754d2dbb77a74eb"
+      url "https://github.com/obliqueco/riginfo/releases/download/v0.1.2/riginfo-linux-x86_64.tar.gz"
+      sha256 "311edf2543299ff38e8557eed74180ca05cbbe93c79966fdca82a7e386981175"
     end
   end
 
