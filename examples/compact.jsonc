@@ -1,0 +1,6 @@
+{
+  // A small layout for a narrow pane.
+  "logo": { "source": "blood", "width": 14, "padding": 2 },
+  "display": { "accent": 203, "keyWidth": 6, "separator": "  ›  " },
+  "modules": ["title", "separator", "os", "cpu", "gpu", "memory", "battery"]
+}

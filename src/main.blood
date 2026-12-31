@@ -3,59 +3,140 @@ namespace bloodfetch
 priv fn defaults() -> str { "title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,shell,terminal" }
 
 priv fn usage() -> str {
-    "Usage: bloodfetch [--modules LIST] [--json] [--no-logo] [--no-color]\n\n  --modules LIST  Comma-separated fields, in display order\n                  ${defaults()}\n  --json          Print a JSON object\n  --no-logo       Hide the droplet\n  --no-color      Disable ANSI colors\n  -h, --help      Show this help\n"
+    let help = r#"Usage: bloodfetch [options]
+
+  --logo NAME|PATH       auto, macos, arch, ubuntu, fedora, debian, nixos,
+                         windows, blood, none or a custom PNG
+  --logo-type TYPE       auto, image, custom, blocks, ascii, none
+  --logo-width N         Width in columns (4–120)
+  --logo-padding N       Space between logo and fields (0–32)
+  --logo-position POS    left, right or top
+  --modules LIST         Comma-separated keys in display order
+  --config PATH          Load an alternative JSONC file
+  --gen-config           Create a sample config without overwriting
+  --no-config            Ignore the default config
+  --no-color             Disable ANSI styling and graphics
+  --no-logo              Hide the logo
+  --json                 Only data fields, as a JSON object
+  -h, --help             Show help
+
+Fields: "#
+    "$help${defaults()}\nLayout: separator,break,colors\n"
 }
+
+priv fn decoration(key: str) -> bool { key == "separator" || key == "break" || key == "colors" }
 
 priv fn valid(keys: Vec<str>) -> bool {
     let available = defaults().split(",")
     let seen = Set.new<str>()
     for key in keys {
+        if decoration(key) { continue }
         if !available.contains(key) || !seen.insert(key.clone()) { return false }
     }
-    !keys.is_empty()
+    seen.len() > 0
+}
+
+priv fn validate(cfg: Settings) -> str {
+    if !valid(cfg.modules) { return "expected unique fields from ${defaults()} and optional break,separator,colors" }
+    if cfg.width < 4 || cfg.width > 120 { return "logo width must be 4–120" }
+    if cfg.padding > 32 || cfg.key_width > 64 || cfg.accent > 255 { return "padding, keyWidth or accent out of range" }
+    if cfg.position != "left" && cfg.position != "right" && cfg.position != "top" { return "invalid logo position" }
+    let modes: Vec<str> = ["auto","image","custom","blocks","ascii","none"]
+    if !modes.contains(cfg.mode) { return "invalid logo type" }
+    if cfg.source.is_empty() { return "empty logo source" }
+    if cfg.separator.len() > 128 { return "separator is too long" }
+    for c in cfg.separator.chars() {
+        if c < 32 || (c >= 127 && c <= 159) { return "control character in separator" }
+    }
+    ""
+}
+
+priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.os.Libc, system.Darwin, devices.Registry } fails { std.sys.IoError } {
+    let flags = Map.new<str,str>()
+    let pending = ""
+    for arg in args {
+        if !pending.is_empty() {
+            if arg.starts_with("--") { return "$pending needs a value" }
+            flags.insert(pending.clone(), arg.clone())
+            pending = ""
+            continue
+        }
+        match arg {
+            "-h" | "--help" => { std.sys.Stdio.write_out(usage())?; return "" },
+            "--logo" | "--logo-type" | "--logo-width" | "--logo-position" | "--logo-padding" |
+            "--config" | "--modules" => pending = arg.clone(),
+            "--json" | "--no-logo" | "--no-color" | "--no-config" | "--gen-config" => flags.insert(arg.clone(), ""),
+            _ => return "unknown argument. Try --help",
+        }
+    }
+    if !pending.is_empty() { return "$pending needs a value" }
+    let home = system.env("XDG_CONFIG_HOME", expand("~/.config"))
+    let path = expand(flags.get("--config") ?? "$home/bloodfetch/config.jsonc")
+    if flags.contains("--no-config") && (flags.contains("--config") || flags.contains("--gen-config")) {
+        return "--no-config conflicts with --config and --gen-config"
+    }
+    if flags.contains("--gen-config") {
+        if (try generate(path)).is_err() { return "cannot create config (file exists or path is not writable)" }
+        std.sys.Stdio.write_out("Created $path\n")?
+        return ""
+    }
+    let cfg = Settings { modules: defaults().split(",") }
+    if !flags.contains("--no-config") && (flags.contains("--config") || std.sys.Fs.exists(path)?) {
+        let bytes = std.sys.Fs.read_regular_bounded(path, 1048576) ?? return "cannot read config (maximum 1 MiB)"
+        let src = bytes.to_str() ?? return "config must be UTF-8"
+        let error = parse_config(src, mut cfg) ?? return "invalid JSONC or incorrect option type in config"
+        if !error.is_empty() { return error }
+    }
+    if flags.lookup("--logo") is .Some(source) {
+        cfg.source = source
+        if cfg.mode == "none" { cfg.mode = "auto" }
+    }
+    if flags.lookup("--logo-type") is .Some(mode) { cfg.mode = mode }
+    if flags.contains("--no-logo") { cfg.mode = "none" }
+    if flags.lookup("--logo-position") is .Some(position) { cfg.position = position }
+    if flags.lookup("--logo-width") is .Some(width) { cfg.width = std.num.parse_u64(width) ?? return "invalid width" }
+    if flags.lookup("--logo-padding") is .Some(gap) { cfg.padding = std.num.parse_u64(gap) ?? return "invalid padding" }
+    if flags.lookup("--modules") is .Some(list) { cfg.modules = list.split(",") }
+    let error = validate(cfg)
+    if !error.is_empty() { return error }
+    let fields = Map.new<str, str>()
+    for key in cfg.modules {
+        if !decoration(key) { fields.insert(key.clone(), system.detect(key)) }
+    }
+    if flags.contains("--json") {
+        std.sys.Stdio.write_out("${std.json.encode(fields)}\n")?
+        return ""
+    }
+    let term = system.env("TERM", "")
+    cfg.color = cfg.color && !flags.contains("--no-color") && system.Darwin.tty(1) == 1 &&
+        system.env("NO_COLOR", "").is_empty() && term != "dumb"
+    cfg.source = expand(cfg.source)
+    let backend = logo.protocol(system.env("TERM_PROGRAM", ""), term, std.sys.Env.var("TMUX").is_some())
+    // Inline graphics require cursor movement within the visible screen.
+    // Use a stacked layout or a text fallback when it would scroll out of reach.
+    if system.Darwin.tty(1) == 1 && (try std.os.term_winsize(1)).ok() is .Some(size) {
+        let cols = size.cols.to_u64()
+        let rows = size.rows.to_u64()
+        if cols >= 4 {
+            cfg.width = std.num.min(cfg.width, cols)
+            for key in fields.keys_view() {
+                let value = fields.get(key) ?? ""
+                let span = std.num.max(cfg.key_width, key.len()) + cfg.separator.len() + value.len()
+                if span + cfg.width + cfg.padding > cols { cfg.position = "top" }
+                if span > cols { backend = "" }
+            }
+        }
+        if rows > 0 { cfg.screen_rows = rows }
+    }
+    let .Some(art) = logo.load(cfg, backend) else { return "unknown logo or invalid PNG (maximum 8 MiB, 16 megapixels)" }
+    std.sys.Stdio.write_out(output.layout(fields, cfg, art))?
+    ""
 }
 
 pub fn main() -> u8 fails { std.sys.IoError } {
-    provide { std.sys.Host, system.Darwin, devices.Registry } {
-        let args = std.os.args()
-        let keys = defaults().split(",")
-        let logo = true
-        let color = system.Darwin.tty(1) == 1 && system.env("NO_COLOR", "").is_empty() && system.env("TERM", "") != "dumb"
-        let json = false
-        let pending = false
-        for arg in args {
-            if pending {
-                keys = arg.split(",")
-                pending = false
-                if !valid(keys) {
-                    std.sys.Stdio.eprintln("bloodfetch: expected unique fields from ${defaults()}")
-                    return 2
-                }
-                continue
-            }
-            match arg {
-                "-h" | "--help" => {
-                    std.sys.Stdio.write_out(usage())?
-                    return 0
-                },
-                "--no-logo" => logo = false,
-                "--no-color" => color = false,
-                "--json" => json = true,
-                "--modules" => pending = true,
-                _ => {
-                    std.sys.Stdio.eprintln("bloodfetch: unknown argument. Try --help")
-                    return 2
-                },
-            }
-        }
-        if pending {
-            std.sys.Stdio.eprintln("bloodfetch: --modules requires a list")
-            return 2
-        }
-        let fields = Map.new<str, str>()
-        for key in keys { fields.insert(key.clone(), system.detect(key)) }
-        let output = if json { "${std.json.encode(fields)}\n" } else { output.render(fields, logo: logo, color: color) }
-        std.sys.Stdio.write_out(output)?
+    provide { std.sys.Host, std.os.Libc, system.Darwin, devices.Registry } {
+        let error = run(std.os.args())?
+        if !error.is_empty() { std.sys.Stdio.eprintln("bloodfetch: $error"); return 2 }
         0
     }
 }

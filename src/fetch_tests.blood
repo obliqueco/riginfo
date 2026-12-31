@@ -34,9 +34,12 @@ test "plain layout preserves selection order and aligns values" {
     let fields = Map.new<str, str>()
     fields.insert("memory", "16 GiB")
     fields.insert("os", "macOS")
-    assert render(fields, logo: false, color: false) == "memory    16 GiB\nos        macOS\n"
-    assert render(fields, logo: true, color: false).contains("▟█▙")
-    assert render(fields, logo: true, color: true).contains("\x1b[0m")
+    let cfg = bloodfetch.Settings { modules: ["memory", "os"], color: false }
+    assert layout(fields, cfg, bloodfetch.logo.Art {}) == "memory    16 GiB\nos        macOS\n"
+    let art = bloodfetch.logo.Art { width: 3, rows: ["▟█▙"] }
+    assert layout(fields, cfg, art).contains("▟█▙")
+    cfg.color = true
+    assert layout(fields, cfg, art).contains("\x1b[0m")
 }
 
 test "reject terminal controls while keeping Unicode" {
@@ -72,7 +75,115 @@ test "default modules include live readings and stay aligned below the logo" {
     for key in ["gpu", "memory", "disk", "battery"] { assert keys.contains(key) }
     let fields = Map.new<str, str>()
     for key in keys { fields.insert(key.clone(), "value") }
-    let lines = output.render(fields, logo: true, color: false).lines()
+    let lines = output.layout(fields, Settings { modules: keys.clone(), color: false }, logo.Art { width: 12, rows: ["            "] }).lines()
     assert lines[0] == "               value"
     assert lines[keys.len()-1] == "               terminal  value"
+}
+
+namespace bloodfetch
+
+test "sample config round trips with decoration rows" {
+    let cfg = Settings {}
+    assert parse_config(sample(), mut cfg)? == ""
+    assert validate(cfg) == ""
+    assert cfg.modules.contains("colors")
+    assert cfg.modules.contains("separator")
+    assert cfg.width == 24
+}
+
+test "comments keep quoted comment delimiters and escaped quotes" {
+    let cfg = Settings { modules: ["os"] }
+    let text = r#"{/* heading */ "display":{"separator":"a\"//b/*c*/"}, // inline
+      "logo":{"width":16,"source":"debian","position":"top"}}"#
+    assert parse_config(text, mut cfg)? == ""
+    assert cfg.separator == "a\"//b/*c*/"
+    assert cfg.width == 16
+    assert cfg.position == "top"
+    assert cfg.source == "debian"
+    assert cfg.modules[0] == "os"
+}
+
+test "reject typos, duplicate options, malformed input and style injection" {
+    let cfg = Settings { modules: ["os"] }
+    assert !parse_config(r#"{"logo":{"size":5}}"#, mut cfg)?.is_empty()
+    assert !parse_config(r#"{"logo":{"width":5,"width":6}}"#, mut cfg)?.is_empty()
+    assert !parse_config("{} /*", mut cfg)?.is_empty()
+    assert !parse_config("{} {}", mut cfg)?.is_empty()
+    assert (try parse_config(r#"{"modules":true}"#, mut cfg)).is_err()
+    cfg.separator = "\x1b[0m"
+    assert !validate(cfg).is_empty()
+    assert valid(["os","break","cpu","break","colors"])
+    assert !valid(["break"])
+}
+
+namespace bloodfetch.logo
+
+test "select image protocols conservatively" {
+    assert protocol("ghostty", "xterm-256color", false) == "kitty"
+    assert protocol("", "xterm-kitty", false) == "kitty"
+    assert protocol("iTerm.app", "xterm", false) == "iterm"
+    assert protocol("ghostty", "tmux-256color", true) == ""
+    assert protocol("", "xterm", false) == ""
+}
+
+test "all builtins decode and render to ASCII and Unicode" {
+    provide { std.sys.MemFs } {
+        for name in ["macos","blood","arch","fedora","ubuntu","debian","windows","nixos"] {
+            let cfg = bloodfetch.Settings { source: name.clone(), mode: "ascii", color: false }
+            let art = load(cfg, "").unwrap_or(Art {})
+            assert art.rows.len() == 12
+            for row in art.rows { assert row.len() == 24 }
+            cfg.mode = "blocks"
+            let blocks = load(cfg, "").unwrap_or(Art {})
+            assert std.text.join(blocks.rows, "").contains("█")
+        }
+    }
+}
+
+test "kitty chunks and iTerm payload" {
+    let data = embedded("macos")
+    let kitty = transmit(data, "kitty", 24, 12)
+    assert kitty.starts_with("\x1b_Ga=T,f=100,q=2,C=1,c=24,r=12,m=1;")
+    assert kitty.contains("\x1b_Gm=0;")
+    assert transmit(data,"iterm",24,12).ends_with("$data\x07")
+}
+
+namespace bloodfetch.output
+
+test "right and stacked layouts keep the requested gap" {
+    let fields = Map.new<str,str>()
+    fields.insert("os", "Mac")
+    let cfg = bloodfetch.Settings { modules: ["os"], position: "right", color: false,
+        padding: 1, key_width: 0, separator: ": " }
+    let art = bloodfetch.logo.Art { width: 2, rows: ["XX"] }
+    assert layout(fields, cfg, art) == "os: Mac XX\n"
+    cfg.position = "top"
+    assert layout(fields, cfg, art) == "XX\n\nos: Mac\n"
+}
+
+namespace bloodfetch.logo
+
+test "opaque photos retain contrast without terminal colors" {
+    let img = image.Image { w: 2, h: 2, pixels: [
+        0,0,0,255, 255,255,255,255,
+        0,0,0,255, 255,255,255,255,
+    ] }
+    assert raster(img, true, false)[0] == ".@"
+    assert raster(img, false, false)[0] == " █"
+}
+
+test "custom files validate PNGs and fall back when the window is short" {
+    provide { std.sys.MemFs } {
+        let bytes = std.enc.base64_decode_vec(embedded("arch"), .Standard)?
+        std.sys.Fs.write("mark.png", bytes)?
+        let cfg = bloodfetch.Settings { source: "mark.png", mode: "custom" }
+        let art = load(cfg,"kitty").unwrap_or(Art {})
+        assert art.graphic.contains("\x1b_G")
+        cfg.screen_rows = 8
+        let fallback = load(cfg,"kitty").unwrap_or(Art {})
+        assert fallback.graphic.is_empty()
+        assert fallback.rows.len() == 12
+        std.sys.write_text("mark.png", "invalid")?
+        assert load(cfg,"kitty").is_none()
+    }
 }

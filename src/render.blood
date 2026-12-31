@@ -7,46 +7,79 @@ priv fn clean(value: str) -> str {
     value.clone()
 }
 
-@derive(Copy) pub struct Style { logo: bool, color: bool }
+priv fn spaces(count: u64) -> str {
+    let s = ""
+    for _ in 0..count { s.push(" ") }
+    s
+}
 
-pub fn render(fields: Map<str, str>, style: Style) -> str {
-    let logo = style.logo
-    let color = style.color
-    let art: Vec<str> = [
-        "       ▄       ",
-        "      ▟█▙      ",
-        "     ▟███▙     ",
-        "    ▟█████▙    ",
-        "   ▟█▀█████▙   ",
-        "  ▐█▌ ▐█████▌  ",
-        "  ▐██▄▄█████▌  ",
-        "   ▀███████▀   ",
-        "     ▀▀▀▀▀     ",
-    ]
-    let shades: Vec<u64> = [217, 210, 210, 203, 203, 196, 196, 160, 124]
-    let accent = if color { "\x1b[1;91m" } else { "" }
-    let reset = if color { "\x1b[0m" } else { "" }
-    let out = ""
-    let keys = fields.keys_view()
-    let rows = if logo { std.num.max(keys.len(), art.len()) } else { keys.len() }
-    let top = if logo { (rows - art.len()) / 2 } else { 0 }
-    for i in 0..rows {
-        if logo && (i < top || i >= top + art.len()) { out.push("               ") }
-        if logo && i >= top && i < top + art.len() {
-            let red = if color { "\x1b[38;5;${shades[i-top]}m" } else { "" }
-            out.push("$red${art[i-top]}$reset")
+priv fn cells(s: str) -> u64 {
+    let n: u64 = 0
+    for _ in s.chars() { n += 1 }
+    n
+}
+
+priv struct Row { text: str, width: u64 }
+
+priv fn field(key: str, value: str, cfg: bloodfetch.Settings) -> Row {
+    let accent = if cfg.color { "\x1b[1;38;5;${cfg.accent}m" } else { "" }
+    let reset = if cfg.color { "\x1b[0m" } else { "" }
+    if key == "break" { return Row { text: "", width: 0 } }
+    if key == "separator" { return Row { text: "${accent}────────────────$reset", width: 16 } }
+    if key == "colors" {
+        let swatches = ""
+        if cfg.color {
+            for i in 0..8 { swatches.push("\x1b[4${i}m  ") }
+            swatches.push(reset)
         }
-        if i < keys.len() {
-            let key = keys[i]
-            let value = clean(fields.get(key) ?? "unknown")
-            if key == "title" { out.push("$accent$value$reset") }
-            else {
-                out.push("$accent$key$reset")
-                for _ in key.len()..10 { out.push(" ") }
-                out.push(value)
-            }
+        return Row { text: swatches, width: if cfg.color { 16 } else { 0 } }
+    }
+    if key == "title" { return Row { text: "$accent$value$reset", width: cells(value) } }
+    let width = std.num.max(cfg.key_width, key.len())
+    let gap = spaces(width - key.len())
+    Row { text: "$accent$key$reset$gap${cfg.separator}$value", width: width + cells(cfg.separator) + cells(value) }
+}
+
+pub fn layout(fields: Map<str, str>, cfg: bloodfetch.Settings, art: bloodfetch.logo.Art) -> str {
+    let lines: Vec<Row> = []
+    let widest: u64 = 0
+    for key in cfg.modules {
+        if key == "colors" && !cfg.color { continue }
+        let row = field(key, clean(fields.get(key) ?? ""), cfg)
+        widest = std.num.max(widest, row.width)
+        lines.push(move row)
+    }
+    let height = art.rows.len()
+    let stacked = cfg.position == "top" && height > 0
+    let right = cfg.position == "right"
+    let gap = if height > 0 { cfg.padding } else { 0 }
+    let rows = if stacked { height + gap + lines.len() } else { std.num.max(height, lines.len()) }
+    let top = if stacked { 0 } else { (rows-height)/2 }
+    let start = if stacked { height + gap } else { 0 }
+    let out = ""
+    for i in 0..rows {
+        let has_text = i >= start && i-start < lines.len()
+        let has_logo = i >= top && i-top < height && art.graphic.is_empty()
+        if !right {
+            if has_logo { out.push(art.rows[i-top]) }
+            else if !stacked && has_text { out.push(spaces(art.width)) }
+            if !stacked && has_text { out.push(spaces(gap)) }
+        }
+        if has_text { out.push(lines[i-start].text) }
+        if right && has_logo {
+            let used = if has_text { lines[i-start].width } else { 0 }
+            out.push(spaces(widest + gap - used))
+            out.push(art.rows[i-top])
         }
         out.push("\n")
+    }
+    if !art.graphic.is_empty() {
+        // Let the text scroll into place first. Painting last keeps the
+        // terminal from erasing the image when writing the left padding.
+        out.push("\x1b7\x1b[${rows-top}A\r")
+        if right { out.push("\x1b[${widest+gap}C") }
+        out.push(art.graphic)
+        out.push("\x1b8")
     }
     out
 }

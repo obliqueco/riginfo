@@ -1,0 +1,112 @@
+namespace bloodfetch.logo
+
+pub struct Art {
+    width: u64 = 0
+    rows: Vec<str> = []
+    graphic: str = ""
+}
+
+pub fn protocol(program: str, term: str, multiplexed: bool) -> str {
+    if multiplexed || term.starts_with("screen") || term.starts_with("tmux") { return "" }
+    if program == "iTerm.app" { return "iterm" }
+    if program == "ghostty" || program == "Ghostty" || program == "WezTerm" ||
+       term == "xterm-kitty" || term == "xterm-ghostty" { return "kitty" }
+    ""
+}
+
+priv fn transmit(data: str, backend: str, width: u64, height: u64) -> str {
+    if backend == "iterm" {
+        return "\x1b]1337;File=inline=1;width=$width;height=$height;preserveAspectRatio=1:$data\x07"
+    }
+    let out = ""
+    // Kitty direct transfers allow at most 4096 base64 bytes per chunk.
+    loop (start: u64 = 0) {
+        let end = std.num.min(start + 4096, data.len())
+        let more: u64 = if end == data.len() { 0 } else { 1 }
+        let params = if start == 0 { "a=T,f=100,q=2,C=1,c=$width,r=$height," } else { "" }
+        out.push("\x1b_G${params}m=$more;${data[start..end]}\x1b\\")
+        if end == data.len() { break }
+        continue(end)
+    }
+    out
+}
+
+priv fn encode(bytes: [u8]) -> str {
+    let bufsize = std.enc.base64_encoded_len(bytes.len(), .Standard)
+    let encoded = Vec.filled<u8>(bufsize, 0)
+    let _ = std.enc.base64_encode_into(bytes, .Standard, mut encoded)
+    std.text.from_utf8(encoded) ?? ""
+}
+
+priv fn paint(pixels: Vec<u8>, offset: u64, layer: u64) -> str {
+    "\x1b[${layer};2;${pixels[offset]};${pixels[offset+1]};${pixels[offset+2]}m"
+}
+
+priv fn raster(img: image.Image, ascii: bool, color: bool) -> Vec<str> {
+    let rows: Vec<str> = []
+    let w = img.w.to_u64()
+    let p = img.pixels
+    // An opaque photo has no silhouette. Use luminance for monochrome
+    // output so it still has detail in a pipe or a NO_COLOR terminal.
+    let opaque = for i in 0..(p.len()/4) {
+        if p[4*i+3] < 112 { break false }
+    } else { true }
+    let shades: Vec<str> = if ascii { [".",":","-","=","+","*","#","@"] }
+                           else { [" ","░","░","▒","▒","▓","▓","█"] }
+    for y in 0..(img.h.to_u64()/2) {
+        let line = ""
+        for x in 0..w {
+            let a = 4 * (2*y*w + x)
+            let b = a + 4*w
+            let upper = p[a+3] >= 112
+            let lower = p[b+3] >= 112
+            if !upper && !lower { line.push(" "); continue }
+            let fg = if upper { a } else { b }
+            if color { line.push(paint(p, fg, 38)) }
+            if opaque && !color {
+                let light = p[a].to_u64() + 2*p[a+1].to_u64() + p[a+2].to_u64() +
+                            p[b].to_u64() + 2*p[b+1].to_u64() + p[b+2].to_u64()
+                line.push(shades[light / 256])
+            } else if ascii {
+                let light = p[fg].to_u64() + p[fg+1].to_u64() + p[fg+2].to_u64()
+                if upper && lower {
+                    line.push(if light > 510 { "@" } else if light > 255 { "#" } else { "*" })
+                } else { line.push(if upper { "'" } else { "." }) }
+            } else if upper && lower && color {
+                line.push(paint(p, b, 48))
+                line.push("▀")
+            } else if upper && lower { line.push("█") }
+            else { line.push(if upper { "▀" } else { "▄" }) }
+            if color { line.push("\x1b[0m") }
+        }
+        rows.push(line)
+    }
+    rows
+}
+
+pub fn load(cfg: bloodfetch.Settings, backend: str) -> Option<Art> needs { std.sys.Fs } {
+    if cfg.mode == "none" || cfg.source == "none" { return .Some(Art {}) }
+    let name = if cfg.source == "auto" || cfg.source == "apple" { "macos" } else { cfg.source.clone() }
+    let data = embedded(name)
+    let bytes: Vec<u8> = []
+    if data.is_empty() {
+        let file = std.sys.Fs.read_regular_bounded(name, 8388608) ?? return .None
+        bytes = std.bytes.Bytes.into_vec(move file)
+    } else {
+        bytes = std.enc.base64_decode_vec(data, .Standard) ?? return .None
+    }
+    let img = image.png_decode(bytes, image.Caps { max_pixels: 16777216 }, .Libpng) ?? return .None
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let width = std.num.max(1, std.num.min(cfg.width, 120*w/h))
+    let height = std.num.clamp((width*h + w)/(2*w), 1, 60)
+    let rows = if cfg.position == "top" { height + cfg.padding + cfg.modules.len() }
+               else { std.num.max(height, cfg.modules.len()) }
+    let fits = cfg.screen_rows == 0 || rows < cfg.screen_rows
+    if fits && cfg.color && !backend.is_empty() && cfg.mode != "ascii" && cfg.mode != "blocks" {
+        if data.is_empty() { data = encode(bytes) }
+        return .Some(Art { width, rows: Vec.filled<str>(height, ""), graphic: transmit(data, backend, width, height) })
+    }
+    let small = image.resize(img, width.to_u32(), (2*height).to_u32()) ?? return .None
+    .Some(Art { width, rows: raster(small, cfg.mode == "ascii", cfg.color) })
+}

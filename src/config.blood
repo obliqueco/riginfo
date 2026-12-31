@@ -1,0 +1,127 @@
+namespace bloodfetch
+
+pub struct Settings {
+    source: str = "auto"
+    mode: str = "auto"
+    position: str = "left"
+    width: u64 = 24
+    padding: u64 = 3
+    separator: str = "  "
+    key_width: u64 = 8
+    accent: u64 = 203
+    color: bool = true
+    screen_rows: u64 = 0
+    modules: Vec<str> = []
+}
+
+priv fn sample() -> str {
+    r#"{
+  // Built-in name or a PNG path. Use "none" to hide the logo.
+  "logo": {
+    "source": "auto", "type": "auto", "position": "left",
+    "width": 24, "padding": 3
+  },
+  "display": {
+    "color": true, "accent": 203, "separator": "  ", "keyWidth": 8
+  },
+  "modules": [
+    "title", "separator", "os", "model", "kernel", "uptime",
+    "cpu", "gpu", "memory", "disk", "battery", "shell", "terminal",
+    "break", "colors"
+  ]
+}
+"#
+}
+
+// Keep whitespace between tokens. Comment delimiters inside JSON strings
+// (including after escaped quotes) are ordinary text.
+priv fn uncomment(src: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let quoted = false
+    let escaped = false
+    let line = false
+    let block = false
+    let skip = false
+    for i in 0..src.len() {
+        if skip { skip = false; continue }
+        let b = src.byte(i)
+        let next = if i+1 < src.len() { src.byte(i+1) } else { 0 }
+        if line {
+            if b != 10 && b != 13 { continue }
+            line = false
+        }
+        if block {
+            if b == 42 && next == 47 { block = false; skip = true }
+            if b == 10 { out.push_byte(b) }
+            continue
+        }
+        if quoted {
+            if escaped { escaped = false }
+            else if b == 92 { escaped = true }
+            else if b == 34 { quoted = false }
+        } else if b == 34 { quoted = true }
+        else if b == 47 && (next == 47 || next == 42) {
+            line = next == 47
+            block = !line
+            skip = true
+            out.push_byte(32)
+            continue
+        }
+        out.push_byte(b)
+    }
+    if block { return "" }
+    out.to_str() ?? ""
+}
+
+priv fn parse_config(src: str, mut cfg: Settings) -> str fails { std.json.Bad } {
+    let text = uncomment(src)
+    let stream = std.json.Cursor.new(text)
+    let .Some(root) = stream.next_doc()? else { return "empty or incomplete config" }
+    if !stream.at_end() { return "unexpected content after config" }
+    let seen = Set.new<str>()
+    let obj = root
+    loop {
+        let .Some(entry) = obj.next_field()? else { break }
+        let section = std.text.from_utf8_slice(entry.key_raw) ?? ""
+        if !seen.insert(section.clone()) { return "duplicate section: $section" }
+        if section == "modules" {
+            cfg.modules = entry.value.decode<Vec<str>>()?
+            continue
+        }
+        if section != "logo" && section != "display" { return "unknown section: $section" }
+        let options = entry.value
+        loop {
+            let .Some(field) = options.next_field()? else { break }
+            let key = std.text.from_utf8_slice(field.key_raw) ?? ""
+            let path = "$section.$key"
+            if !seen.insert(path.clone()) { return "duplicate option: $path" }
+            let v = field.value
+            match path {
+                "logo.source" => cfg.source = v.as_str()?,
+                "logo.type" => cfg.mode = v.as_str()?,
+                "logo.position" => cfg.position = v.as_str()?,
+                "logo.width" => cfg.width = v.as_u64()?,
+                "logo.padding" => cfg.padding = v.as_u64()?,
+                "display.color" => cfg.color = v.as_bool()?,
+                "display.accent" => cfg.accent = v.as_u64()?,
+                "display.separator" => cfg.separator = v.as_str()?,
+                "display.keyWidth" => cfg.key_width = v.as_u64()?,
+                _ => return "unknown option: $path",
+            }
+        }
+    }
+    ""
+}
+
+priv fn expand(path: str) -> str needs { std.sys.Env } {
+    if path.starts_with("~/") { return "${system.env("HOME", "")}${path[1..path.len()]}" }
+    path.clone()
+}
+
+priv fn generate(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent = std.path.parent(path) ?? "."
+    if !parent.is_empty() { std.sys.Fs.make_dir_all(parent)? }
+    let fd = std.sys.Fs.open(path, .CreateNew)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, sample())?
+}
