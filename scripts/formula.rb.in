@@ -5,7 +5,8 @@ class RiginfoRelease < AbstractFileDownloadStrategy
     return if cached_location.exist?
 
     temporary_path.dirname.mkpath
-    system_command! "gh", args: ["release", "download", "v#{version}", "--repo", "TheoSlater/riginfo",
+    gh = which("gh", ORIGINAL_PATHS) || raise("Install GitHub CLI and run gh auth login first")
+    system_command! gh, args: ["release", "download", "v#{version}", "--repo", "TheoSlater/riginfo",
                                  "--pattern", File.basename(url), "--output", temporary_path.to_s, "--clobber"]
     temporary_path.rename(cached_location)
   end

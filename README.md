@@ -10,13 +10,14 @@ The repository is private. Install the GitHub CLI and sign in with an account th
 
 ```sh
 gh auth login
-brew tap theoslater/riginfo git@github.com:TheoSlater/riginfo.git
+gh auth setup-git
+brew tap theoslater/riginfo https://github.com/TheoSlater/riginfo.git
 brew trust --formula theoslater/riginfo/riginfo  # Homebrew 7+
 brew install theoslater/riginfo/riginfo
 riginfo --preset blood
 ```
 
-On Homebrew versions without the trust command, skip that line. The tap uses SSH for Git and the authenticated GitHub CLI for private release archives. If you use HTTPS, run `gh auth setup-git` and use `https://github.com/TheoSlater/riginfo.git` as the tap URL. Upgrade with `brew update` and `brew upgrade theoslater/riginfo/riginfo`. Remove with `brew uninstall riginfo`.
+On Homebrew versions without the trust command, skip that line. The tap uses the authenticated GitHub CLI for private release archives. If you already use SSH for GitHub, skip `gh auth setup-git` and use `git@github.com:TheoSlater/riginfo.git` as the tap URL. Upgrade with `brew update` and `brew upgrade theoslater/riginfo/riginfo`. Remove with `brew uninstall riginfo`.
 
 ### Standalone binary
 
