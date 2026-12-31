@@ -1,0 +1,68 @@
+namespace bloodfetch.linux
+
+priv fn session() -> str needs { std.sys.Env } {
+    let kind = std.text.ascii_lower_str(bloodfetch.system.env("XDG_SESSION_TYPE",""))
+    if kind == "wayland" { return "Wayland" }
+    if kind == "x11" { return "X11" }
+    if !bloodfetch.system.env("WAYLAND_DISPLAY","").is_empty() { return "Wayland" }
+    if !bloodfetch.system.env("DISPLAY","").is_empty() { return "X11" }
+    fallback(kind,"tty")
+}
+
+priv fn desktop() -> str needs { std.sys.Env } {
+    let name = bloodfetch.system.env("XDG_CURRENT_DESKTOP",
+        bloodfetch.system.env("XDG_SESSION_DESKTOP",bloodfetch.system.env("DESKTOP_SESSION","")))
+    if name.is_empty() { return "unavailable" }
+    name.replace(":", " / ")
+}
+
+priv fn compositor() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("HYPRLAND_INSTANCE_SIGNATURE").is_some() { return "Hyprland" }
+    if std.sys.Env.var("SWAYSOCK").is_some() { return "Sway" }
+    if std.sys.Env.var("I3SOCK").is_some() { return "i3" }
+    let names = std.text.ascii_lower_str(desktop()).split(" / ")
+    for name in names {
+        match name {
+            "gnome" => return "Mutter",
+            "kde" | "plasma" => return "KWin",
+            "xfce" => return "Xfwm4",
+            "cinnamon" | "x-cinnamon" => return "Muffin",
+            "mate" => return "Marco",
+            "sway" => return "Sway",
+            "hyprland" => return "Hyprland",
+            "i3" | "bspwm" | "niri" | "awesome" | "river" => return name.clone(),
+            _ => {},
+        }
+    }
+    "unknown"
+}
+
+// Minimal containers may not export a login environment.
+priv fn account(column: u64) -> str needs { std.sys.Fs } {
+    let status = small("/proc/self/status")
+    for line in status.lines() {
+        if !line.starts_with("Uid:") { continue }
+        let ids = line.split("\t")
+        if ids.len() < 2 { break }
+        for record in read("/etc/passwd",4194304).lines() {
+            let parts = record.split(":")
+            if parts.len() == 7 && parts[2] == ids[1] && column < 7 && !parts[column].is_empty() {
+                return parts[column].clone()
+            }
+        }
+        break
+    }
+    "unknown"
+}
+
+priv fn shell() -> str needs { std.sys.Env, std.sys.Fs } {
+    let path = std.sys.Env.var_non_empty("SHELL") ?? account(6)
+    let parts = path.split("/")
+    let name = parts[parts.len()-1].clone()
+    let version = match name {
+        "bash" => bloodfetch.system.env("BASH_VERSION",""),
+        "zsh" => bloodfetch.system.env("ZSH_VERSION",""),
+        _ => "",
+    }
+    "$name $version".trim()
+}

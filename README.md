@@ -1,10 +1,10 @@
 # bloodfetch
 
-A macOS system summary written in Blood, inspired by [Fastfetch](https://github.com/fastfetch-cli/fastfetch). It displays a rainbow Apple, another built-in logo or a custom PNG alongside your system information. The standalone executable calls Darwin directly and launches no subprocesses.
+A Linux and macOS system summary written in Blood, inspired by [Fastfetch](https://github.com/fastfetch-cli/fastfetch). It selects a distro logo on Linux and a rainbow Apple on macOS. Both platforms support custom PNGs, text art and JSON. The default modules run without subprocesses.
 
 ## Build and run
 
-Tested with Blood 0.0.26 on Apple Silicon.
+Use Blood 0.0.26 on macOS or Linux. The commands below build for the current platform. Linux executables were tested with glibc on ARM64 and x86-64.
 
 ```sh
 blood pkg fetch
@@ -16,6 +16,22 @@ blood build --release -o bloodfetch
 ```
 
 For development, use `blood run -- --no-color`. Run `blood check`, `blood test` and `blood lint` after changes.
+
+## Linux
+
+```sh
+./bloodfetch --preset classic
+./bloodfetch --config examples/linux.jsonc
+./bloodfetch --modules os,de,wm,session,packages --json
+```
+
+- **Distribution and logo.** Bloodfetch reads `/etc/os-release` or `/usr/lib/os-release` without executing shell code. It checks `ID` first, then `ID_LIKE`, and falls back to the Linux penguin. Use `--logo` to override the choice.
+- **Desktop.** `de` reads the current desktop, `session` reports Wayland, X11 or a text session, and `wm` infers the compositor from session variables and common desktop defaults. An explicit session type wins. When both sockets are present without a session type, Wayland takes priority. A custom window manager can differ from the desktop default.
+- **Packages.** Select `packages` to count installed dpkg records, pacman directories and APK records. If present, `/usr/bin/rpm` is queried directly with a two-second timeout. The APK parser has fixture coverage only. The tested glibc binaries require a compatible loader.
+- **Hardware.** CPU, uptime, memory and swap use procfs. Used memory excludes MemAvailable. Disk usage is allocated blocks on `/`. Containers may report host CPU, RAM and uptime. Host names come from DMI or the device tree. GPU reports DRM PCI IDs and drivers. Display lists connected DRM outputs and the first advertised mode, which can differ from the active mode. Battery reads the first system battery in sysfs.
+- **Privacy.** `localip` is opt-in. It returns the first non-loopback local IPv4 host route from the kernel routing table, which may be a secondary interface. No external lookup is made.
+
+The CLI was exercised in Ubuntu, Debian and Fedora ARM64 containers and an Arch x86-64 container. Desktop environment variables and simulated sysfs files cover GUI and laptop cases in the [Linux tests](src/linux/linux_tests.blood). Live graphical sessions and physical Linux devices have not been verified.
 
 ## Presets and themes
 
@@ -44,7 +60,7 @@ For just the palette, use `--theme` with `classic`, `blood`, `catppuccin`, `nord
 ./bloodfetch --logo ~/Pictures/avatar.png --logo-position top --logo-padding 1
 ```
 
-Choose `auto` (macOS), `macos`, `apple`, `arch`, `ubuntu`, `fedora`, `debian`, `nixos`, `windows`, `blood`, `linux`, `mint`, `alpine`, `gentoo`, `manjaro`, `opensuse`, `freebsd`, `popos`, `none` or a PNG path. Artwork selection is independent of OS detection. See [logo sources](LOGOS.md).
+Choose `auto` (host OS), `macos`, `apple`, `arch`, `ubuntu`, `fedora`, `debian`, `nixos`, `windows`, `blood`, `linux`, `mint`, `alpine`, `gentoo`, `manjaro`, `opensuse`, `freebsd`, `popos`, `none` or a PNG path. An explicit logo overrides OS detection. See [logo sources](LOGOS.md).
 
 - **Quality** defaults to `auto`, which uses 768 × 768 PNGs for inline graphics and 192 × 192 for text. Force either size with `--logo-quality high` or `--logo-quality standard`. Custom files retain their original resolution.
 - **Art styles** include `classic` for hand-drawn ASCII (Apple, Arch, Linux, Windows and Blood), `shaded` for a ten-character density ramp and `braille` for eight dots per cell. Classic falls back to scalable ASCII for other marks or when the drawing exceeds the requested width.
@@ -86,13 +102,14 @@ The logo section accepts `quality` and all the CLI logo types. The display secti
 
 The default order is `title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,shell,terminal`. Pass a comma-separated list without spaces to select and reorder fields. Unknown or duplicate fields and invalid arguments exit with status 2. Only selected modules run.
 
-Additional modules are opt-in. For example, run `./bloodfetch --modules host,display,wm,packages,shell,font,swap,locale`.
+Additional modules are opt-in. The following readings describe macOS. For example, run `./bloodfetch --modules host,display,wm,packages,shell,font,swap,locale`.
 
 | Key | Reading |
 | --- | --- |
 | host | Marketing name from the Apple device tree, when available |
 | display | Each active CoreGraphics mode in backing pixels with reported refresh rate. Scaled modes can differ from physical panel resolution. |
 | wm | Standard macOS compositor name |
+| de, session | Aqua and Quartz on macOS |
 | packages | Installed Homebrew formula and cask directories under the selected prefix |
 | swap | Used and allocated swap from vm.swapusage |
 | localip | Primary local IPv4 from SystemConfiguration. Omitted from presets to keep screenshots private. |
@@ -112,7 +129,7 @@ Additional modules are opt-in. For example, run `./bloodfetch --modules host,dis
 ## Source layout
 
 - [CLI and module order](src/main.blood), [JSONC configuration](src/config.blood) and [logo renderer](src/logo.blood)
-- [System detection and dispatch](src/macos.blood), [memory](src/memory.blood) and [disk](src/disk.blood)
+- [Platform dispatch](src/platform.blood), [Linux](src/linux/detect.blood), [macOS](src/macos.blood), [memory](src/memory.blood) and [disk](src/disk.blood)
 - [IOKit registry access](src/registry.blood), [GPU](src/gpu.blood) and [battery](src/battery.blood)
 - [Value formatting](src/format.blood) and [terminal rendering](src/render.blood)
 - [Desktop](src/desktop.blood), [session](src/session.blood), [themes](src/themes.blood) and [text art](src/text_art.blood)

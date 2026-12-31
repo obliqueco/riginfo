@@ -1,0 +1,55 @@
+namespace bloodfetch.linux
+
+priv fn gpu() -> str needs { std.sys.Fs } {
+    let cards = std.sys.Fs.list("/sys/class/drm") ?? return "unavailable"
+    let devices: Vec<str> = []
+    for card in cards {
+        let name = card.name
+        if !name.starts_with("card") || name.contains("-") { continue }
+        let data = small("/sys/class/drm/$name/device/uevent")
+        let driver = property(data,"DRIVER")
+        let pci = property(data,"PCI_ID")
+        let vendor = match first_word(pci.replace(":"," ")) {
+            "1002" => "AMD",
+            "10DE" => "NVIDIA",
+            "8086" => "Intel",
+            "1AF4" => "VirtIO",
+            _ => "GPU",
+        }
+        if !pci.is_empty() { devices.push("$vendor $pci $driver".trim()) }
+        else if !driver.is_empty() { devices.push(driver.clone()) }
+    }
+    if devices.is_empty() { return "unavailable" }
+    std.text.join(devices,", ")
+}
+
+priv fn battery() -> str needs { std.sys.Fs } {
+    let supplies = std.sys.Fs.list("/sys/class/power_supply") ?? return "unavailable"
+    for entry in supplies {
+        let root = "/sys/class/power_supply/${entry.name}"
+        if small("$root/type") != "Battery" || small("$root/scope") == "Device" { continue }
+        let n = std.num.parse_u64(small("$root/capacity")) ?? continue
+        if n > 100 { continue }
+        let state = std.text.ascii_lower_str(small("$root/status"))
+        if state.is_empty() { return "$n%" }
+        return "$n% ($state)"
+    }
+    "unavailable"
+}
+
+priv fn displays() -> str needs { std.sys.Fs } {
+    let cards = std.sys.Fs.list("/sys/class/drm") ?? return "unavailable"
+    let screens: Vec<str> = []
+    for entry in cards {
+        let name = entry.name
+        if !name.contains("-") { continue }
+        let root = "/sys/class/drm/$name"
+        if small("$root/status") != "connected" { continue }
+        // The first advertised mode is not necessarily the mode in use.
+        let modes = small("$root/modes").lines()
+        if modes.is_empty() { screens.push(name.clone()) }
+        else { screens.push("$name ${modes[0]} (advertised)") }
+    }
+    if screens.is_empty() { return "unavailable" }
+    std.text.join(screens,", ")
+}

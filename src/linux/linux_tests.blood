@@ -1,0 +1,76 @@
+namespace bloodfetch.linux
+
+test "release ID, aliases, family fallback and generic logo" {
+    assert distro_logo("ID=linuxmint\nID_LIKE=\"ubuntu debian\"") == "mint"
+    assert distro_logo("ID='pop'") == "popos"
+    assert distro_logo("ID=opensuse-tumbleweed") == "opensuse"
+    assert distro_logo("ID=custom\nID_LIKE=\"other arch\"") == "arch"
+    assert distro_logo("ID=custom") == "linux"
+    assert property("PRETTY_NAME=\"Example Linux 3 (stable)\"","PRETTY_NAME") == "Example Linux 3 (stable)"
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/usr/lib")?
+        std.sys.write_text("/usr/lib/os-release", "ID=debian")?
+        assert auto_logo() == "debian"
+        std.sys.Fs.make_dir_all("/etc")?
+        std.sys.write_text("/etc/os-release", "ID=fedora")?
+        assert auto_logo() == "fedora"
+    }
+}
+
+test "available RAM, disabled swap, and malformed counters" {
+    let text = "MemTotal:  4194304 kB\nMemFree:  1 kB\nMemAvailable: 1048576 kB\nSwapTotal:  0 kB"
+    assert capacity(text,false) == "3.0 / 4.0 GiB (75%)"
+    assert capacity(text,true) == "disabled"
+    assert capacity("SwapTotal: 2097152 kB\nSwapFree: 1048576 kB",true) == "1.0 / 2.0 GiB (50%)"
+    assert capacity("MemTotal: 100 kB\nMemAvailable: 101 kB",false) == "unknown"
+    assert capacity("MemTotal: 1234 kB",false) == "unknown"
+}
+
+test "x86 and arm CPU data and non-loopback addresses" {
+    assert cpu_info("processor\t: 0\nmodel name : Zen\nprocessor : 1","x86_64") == "Zen (2 threads)"
+    assert cpu_info("processor : 0\nHardware : ARM Board","aarch64") == "ARM Board (1 threads)"
+    assert local_ip("|-- 127.0.0.1\n /32 host LOCAL\n|-- 10.0.0.8\n /32 host LOCAL") == "10.0.0.8"
+    assert local_ip("|-- 10.0.0.0\n /24 link UNICAST") == "offline"
+}
+
+test "package counts exclude removed records and package descriptions" {
+    let records = "Status: install ok installed\nStatus: deinstall ok config-files\n Status: install ok installed\nStatus: install ok installed"
+    assert package_count(records,"Status: install ok installed") == 2
+    assert package_count("P:a\nV:1\n\nP:b\nV:2\n","P:") == 2
+}
+
+test "Wayland takes precedence over XWayland and explicit X11 wins" {
+    let env = std.sys.EnvMap.empty().set("WAYLAND_DISPLAY","wayland-1")?.set("DISPLAY",":0")?.set("XDG_CURRENT_DESKTOP","ubuntu:GNOME")?
+    provide { std.sys.Env.Fixed(move env) } {
+        assert session() == "Wayland"
+        assert desktop() == "ubuntu / GNOME"
+        assert compositor() == "Mutter"
+    }
+    let x = std.sys.EnvMap.empty().set("XDG_SESSION_TYPE","x11")?.set("XDG_CURRENT_DESKTOP","KDE")?
+    provide { std.sys.Env.Fixed(move x) } {
+        assert session() == "X11"
+        assert compositor() == "KWin"
+    }
+    provide { std.sys.Env.Empty } { assert session() == "tty" }
+}
+
+test "DRM connectors, GPU identity and batteries use sysfs" {
+    provide { std.sys.MemFs } {
+        assert battery() == "unavailable"
+        assert displays() == "unavailable"
+        let drm = "/sys/class/drm"
+        std.sys.Fs.make_dir_all("$drm/card0/device")?
+        std.sys.write_text("$drm/card0/device/uevent","DRIVER=amdgpu\nPCI_ID=1002:ABC0")?
+        assert gpu() == "AMD 1002:ABC0 amdgpu"
+        std.sys.Fs.make_dir_all("$drm/card0-HDMI-A-1")?
+        std.sys.write_text("$drm/card0-HDMI-A-1/status","connected\n")?
+        std.sys.write_text("$drm/card0-HDMI-A-1/modes","2560x1440\n1920x1080\n")?
+        assert displays() == "card0-HDMI-A-1 2560x1440 (advertised)"
+        let bat = "/sys/class/power_supply/BAT0"
+        std.sys.Fs.make_dir_all(bat)?
+        std.sys.write_text("$bat/type","Battery")?
+        std.sys.write_text("$bat/capacity","64\n")?
+        std.sys.write_text("$bat/status","Discharging\n")?
+        assert battery() == "64% (discharging)"
+    }
+}

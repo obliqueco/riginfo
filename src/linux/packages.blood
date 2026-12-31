@@ -1,0 +1,42 @@
+namespace bloodfetch.linux
+
+priv fn package_count(data: str, marker: str) -> u64 {
+    // Avoid allocating a string per line in large package databases.
+    let pattern = "\n$marker"
+    let first: u64 = if data.starts_with(marker) { 1 } else { 0 }
+    loop (offset: u64 = 0, count: u64 = first) {
+        let next = data.find_from(pattern,offset) ?? break count
+        continue(next+pattern.len(), count+1)
+    }
+}
+
+priv fn packages() -> str needs { std.sys.Fs, std.sys.Process } {
+    let counts: Vec<str> = []
+    if std.sys.Fs.exists("/var/lib/dpkg/status") ?? false {
+        let data = read("/var/lib/dpkg/status",134217728)
+        let n = package_count(data,"Status: install ok installed") + package_count(data,"Status: hold ok installed")
+        if n > 0 { counts.push("$n (dpkg)") }
+    }
+    if std.sys.Fs.exists("/var/lib/pacman/local") ?? false {
+        let entries = std.sys.Fs.list("/var/lib/pacman/local") ?? []
+        let n: u64 = 0
+        for entry in entries { if entry.kind is .Dir { n += 1 } }
+        if n > 0 { counts.push("$n (pacman)") }
+    }
+    if std.sys.Fs.exists("/lib/apk/db/installed") ?? false {
+        let n = package_count(read("/lib/apk/db/installed",67108864),"P:")
+        if n > 0 { counts.push("$n (apk)") }
+    }
+    if std.sys.Fs.exists("/usr/bin/rpm") ?? false {
+        // RPM databases vary by release. Ask the system reader only on demand.
+        let cmd = std.sys.command("/usr/bin/rpm")
+        cmd.args = ["-qa","--qf","p\\n"]
+        cmd.timeout_ns = 2000000000
+        if (try std.sys.Process.run(cmd)).ok() is .Some(output) {
+            let n = package_count(output.stdout,"p")
+            if n > 0 { counts.push("$n (rpm)") }
+        }
+    }
+    if counts.is_empty() { return "unavailable" }
+    std.text.join(counts,", ")
+}

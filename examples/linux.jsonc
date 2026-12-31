@@ -1,0 +1,11 @@
+{
+  // Choose a logo from os-release, falling back to the penguin.
+  "logo": { "source": "auto", "type": "auto", "width": 26 },
+  "display": { "theme": "nord", "border": true, "bars": true, "barWidth": 8 },
+  "modules": [
+    "title", "system", "os", "host", "kernel", "uptime", "packages",
+    "de", "wm", "session", "terminal", "shell",
+    "hardware", "display", "cpu", "gpu",
+    "usage", "memory", "swap", "disk", "battery"
+  ]
+}

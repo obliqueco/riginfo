@@ -26,6 +26,9 @@ priv fn preset(name: str, mut cfg: Settings) -> str {
         },
         _ => return "unknown preset",
     }
+    if std.os.target() is .Linux && name == "classic" {
+        cfg.modules = "title,separator,os,host,kernel,uptime,packages,shell,display,de,wm,session,terminal,font,cpu,gpu,memory,swap,disk,battery,locale,break,colors".split(",")
+    }
     ""
 }
 
@@ -33,9 +36,9 @@ namespace bloodfetch.output
 
 priv fn icon(key: str) -> str {
     match key {
-        "os" => "", "host" | "model" => "", "kernel" => "",
+        "os" => if std.os.target() is .Linux { "" } else { "" }, "host" | "model" => "", "kernel" => "",
         "uptime" => "", "packages" => "", "shell" => "",
-        "display" => "", "wm" => "", "terminal" => "",
+        "display" => "", "wm" => "", "de" => "", "session" => "", "terminal" => "",
         "font" => "", "cpu" => "", "gpu" => "󰢮",
         "memory" => "", "swap" => "⇄", "disk" => "",
         "battery" => "", "locale" => "", "localip" => "",

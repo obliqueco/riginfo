@@ -7,3 +7,4 @@
 *.o
 *.obj
 /bloodfetch
+/build/bloodfetch-linux-*

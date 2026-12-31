@@ -65,13 +65,16 @@ priv fn terminal_font() -> str needs { std.sys.Fs, std.sys.Env } {
     let home = env("HOME","")
     let config = env("XDG_CONFIG_HOME", "$home/.config")
     let family = "JetBrains Mono"
-    let size = "13"
-    for root in ["$config/ghostty","$home/Library/Application Support/com.mitchellh.ghostty"] {
+    let size = if std.os.target() is .Linux { "" } else { "13" }
+    let roots: Vec<str> = ["$config/ghostty"]
+    if std.os.target() is .MacOs { roots.push("$home/Library/Application Support/com.mitchellh.ghostty") }
+    for root in roots {
         for file in ["config.ghostty","config"] {
             let bytes = std.sys.Fs.read_regular_bounded("$root/$file", 1048576) ?? continue
             font_settings(bytes.to_str() ?? "", mut family, mut size)
             break
         }
     }
+    if size.is_empty() { return family }
     "$family ($size pt)"
 }

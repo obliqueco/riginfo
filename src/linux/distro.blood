@@ -1,0 +1,71 @@
+namespace bloodfetch.linux
+
+// Procfs reports a zero file size and sysfs typically reports a page.
+// Read through the bounded reader, which probes for actual data in both cases.
+priv fn read(path: str, limit: u64) -> str needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read_regular_bounded(path, limit) ?? return ""
+    bytes.to_str() ?? ""
+}
+
+priv fn small(path: str) -> str needs { std.sys.Fs } {
+    read(path, 65536).trim()
+}
+
+priv fn fallback(value: str, other: str) -> str {
+    if value.is_empty() { return other.clone() }
+    value.clone()
+}
+
+// os-release is data. Never source it or expand shell expressions.
+priv fn property(text: str, key: str) -> str {
+    let prefix = "$key="
+    for raw in text.lines() {
+        let line = raw.trim()
+        if !line.starts_with(prefix) { continue }
+        let s = line[prefix.len()..line.len()].trim()
+        if s.len() >= 2 && ((s.starts_with("\"") && s.ends_with("\"")) ||
+                            (s.starts_with("'") && s.ends_with("'"))) {
+            return s[1..s.len()-1].clone().replace("\\\"", "\"").replace("\\\\", "\\")
+        }
+        return s
+    }
+    ""
+}
+
+priv fn release() -> str needs { std.sys.Fs } {
+    let text = small("/etc/os-release")
+    if text.is_empty() { return small("/usr/lib/os-release") }
+    text
+}
+
+priv fn distro_logo(text: str) -> str {
+    let id = property(text, "ID")
+    let family = property(text, "ID_LIKE")
+    for item in "$id $family".split(" ") {
+        match std.text.ascii_lower_str(item) {
+            "linuxmint" | "mint" => return "mint",
+            "pop" | "popos" => return "popos",
+            "arch" | "archlinux" => return "arch",
+            "opensuse" | "opensuse-tumbleweed" | "opensuse-leap" | "suse" => return "opensuse",
+            "ubuntu" | "debian" | "fedora" | "manjaro" | "nixos" | "gentoo" | "alpine" => return std.text.ascii_lower_str(item),
+            _ => {},
+        }
+    }
+    "linux"
+}
+
+pub fn auto_logo() -> str needs { std.sys.Fs } { distro_logo(release()) }
+
+priv fn arch() -> str needs { std.sys.Env } {
+    match std.os.uname_arch() {
+        .Some(.X86_64) => "x86_64",
+        .Some(.Aarch64) => "aarch64",
+        _ => "unknown",
+    }
+}
+
+priv fn os_name() -> str needs { std.sys.Fs, std.sys.Env } {
+    let text = release()
+    let name = fallback(property(text,"PRETTY_NAME"), fallback(property(text,"NAME"), "Linux"))
+    "$name (${arch()})"
+}

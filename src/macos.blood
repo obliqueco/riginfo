@@ -4,10 +4,8 @@ namespace bloodfetch.system
 pub extern service Darwin {
     fn query(name: std.ffi.CStr, @ptr mut data: [u8], mut size: u64,
              @ptr input: Option<[u8]>, input_size: u64) -> i32 = "sysctlbyname"
-    fn disk_stats(path: std.ffi.CStr, @ptr mut stats: [u64]) -> i32 = "statfs"
     fn host() -> u32 = "mach_host_self"
     fn vm(host: u32, flavor: i32, @ptr mut stats: [u32], mut count: u32) -> i32 = "host_statistics64"
-    fn tty(fd: i32) -> i32 = "isatty"
     fn now(@ptr out: Option<[u8]>) -> i64 = "time"
 }
 
@@ -35,13 +33,7 @@ priv fn number(data: Vec<u8>, width: u64) -> u64 {
     n
 }
 
-pub fn env(key: str, fallback: str) -> str needs { std.sys.Env } {
-    let value = std.sys.Env.var(key) ?? ""
-    if value.is_empty() { return fallback.clone() }
-    value
-}
-
-pub fn detect(key: str) -> str needs { Darwin, bloodfetch.devices.Registry, std.sys.Env, std.sys.Fs } {
+priv fn macos(key: str) -> str needs { Posix, Darwin, bloodfetch.devices.Registry, std.sys.Env, std.sys.Fs } {
     match key {
         "title" => {
             let user = env("USER", env("LOGNAME", "unknown"))
@@ -77,13 +69,12 @@ pub fn detect(key: str) -> str needs { Darwin, bloodfetch.devices.Registry, std.
         "shell" => shell(),
         "host" => bloodfetch.devices.product(),
         "display" => bloodfetch.devices.displays(),
+        "de" => "Aqua",
+        "session" => "Quartz",
         "wm" => "Quartz Compositor",
         "packages" => packages(),
         "swap" => swap(),
         "localip" => bloodfetch.devices.local_ip(),
-        "font" => terminal_font(),
-        "locale" => env("LC_ALL", env("LC_MESSAGES", env("LANG", "C"))),
-        "terminal" => env("TERM_PROGRAM", env("TERM", "unknown")),
         _ => "unknown",
     }
 }

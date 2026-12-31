@@ -2,7 +2,7 @@ namespace bloodfetch
 
 priv fn defaults() -> str { "title,os,model,kernel,uptime,cpu,gpu,memory,disk,battery,shell,terminal" }
 
-priv fn available_keys() -> str { "${defaults()},host,display,wm,packages,swap,localip,font,locale" }
+priv fn available_keys() -> str { "${defaults()},host,display,wm,packages,swap,localip,font,locale,de,session" }
 
 priv fn usage() -> str {
     let help = r#"Usage: bloodfetch [options]
@@ -67,7 +67,7 @@ priv fn env_background() -> u64 needs { std.sys.Env } {
     std.num.parse_u64(parts[parts.len()-1]) ?? 0
 }
 
-priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.os.Libc, system.Darwin, devices.Registry } fails { std.sys.IoError } {
+priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process, std.os.Libc, system.Darwin, system.Posix, devices.Registry } fails { std.sys.IoError } {
     let flags = Map.new<str,str>()
     let pending = ""
     for arg in args {
@@ -142,13 +142,14 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
         return ""
     }
     let term = system.env("TERM", "")
-    cfg.color = cfg.color && !flags.contains("--no-color") && system.Darwin.tty(1) == 1 &&
+    cfg.color = cfg.color && !flags.contains("--no-color") && system.Posix.tty(1) == 1 &&
         system.env("NO_COLOR", "").is_empty() && term != "dumb"
     cfg.source = expand(cfg.source)
+    if cfg.source == "auto" && cfg.mode != "none" { cfg.source = system.auto_logo() }
     let backend = logo.protocol(system.env("TERM_PROGRAM", ""), term, std.sys.Env.var("TMUX").is_some())
     // Inline graphics require cursor movement within the visible screen.
     // Use a stacked layout or a text fallback when it would scroll out of reach.
-    if system.Darwin.tty(1) == 1 && (try std.os.term_winsize(1)).ok() is .Some(size) {
+    if system.Posix.tty(1) == 1 && (try std.os.term_winsize(1)).ok() is .Some(size) {
         let cols = size.cols.to_u64()
         let rows = size.rows.to_u64()
         if cols >= 4 {
@@ -169,7 +170,7 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
 }
 
 pub fn main() -> u8 fails { std.sys.IoError } {
-    provide { std.sys.Host, std.os.Libc, system.Darwin, devices.Registry } {
+    provide { std.sys.Host, std.os.Libc, system.Darwin, system.Posix, devices.Registry } {
         let error = run(std.os.args())?
         if !error.is_empty() { std.sys.Stdio.eprintln("bloodfetch: $error"); return 2 }
         0

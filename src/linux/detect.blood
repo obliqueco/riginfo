@@ -1,0 +1,117 @@
+namespace bloodfetch.linux
+
+priv fn first_word(text: str) -> str {
+    let words = text.trim().split(" ")
+    if words.is_empty() { return "" }
+    words[0].clone()
+}
+
+priv fn model() -> str needs { std.sys.Fs } {
+    let product = small("/sys/class/dmi/id/product_name")
+    if !product.is_empty() { return product }
+    let board = small("/sys/firmware/devicetree/base/model").replace("\x00","")
+    if !board.is_empty() { return board }
+    if std.sys.Fs.exists("/.dockerenv") ?? false { return "Docker container" }
+    fallback(small("/sys/class/dmi/id/board_name"), "unknown")
+}
+
+priv fn disk() -> str needs { bloodfetch.system.Posix } {
+    // Both supported 64-bit Linux ABIs begin statfs with type, block
+    // size, total blocks, free blocks and unprivileged available blocks.
+    let stats = Vec.filled<u64>(64, 0)
+    if bloodfetch.system.Posix.disk_stats(c"/", mut stats) != 0 { return "unknown" }
+    let size = stats[1]
+    let blocks = stats[2]
+    let free = stats[3]
+    if size == 0 || free > blocks || blocks > std.u64.MAX / size { return "unknown" }
+    bloodfetch.format.usage_bytes((blocks-free)*size, blocks*size)
+}
+
+priv fn capacity(text: str, swap: bool) -> str {
+    let total_key = if swap { "SwapTotal:" } else { "MemTotal:" }
+    let free_key = if swap { "SwapFree:" } else { "MemAvailable:" }
+    let total: u64 = 0
+    let free: u64 = 0
+    let found = false
+    for line in text.lines() {
+        if line.starts_with(total_key) {
+            total = std.num.parse_u64(first_word(line[total_key.len()..line.len()])) ?? return "unknown"
+            if total == 0 && swap { return "disabled" }
+        }
+        if line.starts_with(free_key) {
+            free = std.num.parse_u64(first_word(line[free_key.len()..line.len()])) ?? return "unknown"
+            found = true
+        }
+    }
+    if !found || total == 0 || free > total || total > std.u64.MAX/1024 { return "unknown" }
+    bloodfetch.format.usage_bytes((total-free)*1024, total*1024)
+}
+
+priv fn cpu_info(data: str, architecture: str) -> str {
+    let count: u64 = 0
+    let model_name = ""
+    let hardware = ""
+    for line in data.lines() {
+        let colon = line.find(":") ?? continue
+        let key = line[0..colon].trim()
+        if key == "processor" { count += 1 }
+        if key == "model name" && model_name.is_empty() { model_name = line[colon+1..line.len()].trim() }
+        if key == "Hardware" { hardware = line[colon+1..line.len()].trim() }
+    }
+    let name = fallback(model_name, fallback(hardware, architecture))
+    if count == 0 { return name }
+    "$name ($count threads)"
+}
+
+priv fn local_ip(text: str) -> str {
+    // Only consider local host routes, never a remote endpoint.
+    let candidate = ""
+    for line in text.lines() {
+        if line.contains("/32 host LOCAL") && !candidate.is_empty() &&
+           !candidate.starts_with("127.") && candidate != "0.0.0.0" { return candidate }
+        candidate = ""
+        if line.contains("|-- ") {
+            let parts = line.split("|-- ")
+            candidate = parts[parts.len()-1].trim()
+        }
+    }
+    "offline"
+}
+
+pub fn detect(key: str) -> str needs { std.sys.Fs, std.sys.Env, bloodfetch.system.Posix, std.sys.Process } {
+    match key {
+        "title" => {
+            let user = std.sys.Env.var_non_empty("USER") ?? (std.sys.Env.var_non_empty("LOGNAME") ?? account(0))
+            let host = fallback(small("/proc/sys/kernel/hostname"),bloodfetch.system.env("HOSTNAME","unknown"))
+            "$user@$host"
+        },
+        "os" => os_name(),
+        "model" => model(),
+        "host" => {
+            let vendor = small("/sys/class/dmi/id/sys_vendor")
+            let name = model()
+            if vendor.is_empty() || name.starts_with(vendor) { return name }
+            "$vendor $name"
+        },
+        "kernel" => "Linux ${fallback(small("/proc/sys/kernel/osrelease"),"unknown")}",
+        "uptime" => {
+            let parts = small("/proc/uptime").split(".")
+            if parts.is_empty() { return "unknown" }
+            let seconds = std.num.parse_u64(parts[0]) ?? return "unknown"
+            bloodfetch.format.duration(seconds)
+        },
+        "cpu" => cpu_info(read("/proc/cpuinfo",16777216), arch()),
+        "memory" | "swap" => capacity(small("/proc/meminfo"),key == "swap"),
+        "disk" => disk(),
+        "localip" => local_ip(read("/proc/net/fib_trie",4194304)),
+        "gpu" => gpu(),
+        "battery" => battery(),
+        "packages" => packages(),
+        "shell" => shell(),
+        "session" => session(),
+        "wm" => compositor(),
+        "de" => desktop(),
+        "display" => displays(),
+        _ => "unknown",
+    }
+}
