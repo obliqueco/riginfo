@@ -4,26 +4,23 @@ A Linux and macOS system summary written in Blood, inspired by [Fastfetch](https
 
 ## Install
 
-The repository is private. Install the GitHub CLI and sign in with an account that has read access. No compiler is required for a release install. Choose one method.
+Choose Homebrew or the standalone installer. Neither requires a GitHub account or a compiler.
 
 ### Homebrew
 
 ```sh
-gh auth login
-gh auth setup-git
 brew tap obliqueco/riginfo https://github.com/obliqueco/riginfo.git
 brew trust --formula obliqueco/riginfo/riginfo  # Homebrew 7+
 brew install obliqueco/riginfo/riginfo
 riginfo --preset blood
 ```
 
-On Homebrew versions without the trust command, skip that line. The tap uses the authenticated GitHub CLI for private release archives. If you already use SSH for GitHub, skip `gh auth setup-git` and use `git@github.com:obliqueco/riginfo.git` as the tap URL. Upgrade with `brew update` and `brew upgrade obliqueco/riginfo/riginfo`. Remove with `brew uninstall riginfo`.
+On Homebrew versions without the trust command, skip that line. Upgrade with `brew update` and `brew upgrade obliqueco/riginfo/riginfo`. Remove with `brew uninstall riginfo`.
 
 ### Standalone binary
 
 ```sh
-gh release download --repo obliqueco/riginfo --pattern install.sh
-sh install.sh
+curl -fsSL https://github.com/obliqueco/riginfo/releases/latest/download/install.sh | sh
 ~/.local/bin/riginfo --version
 ```
 

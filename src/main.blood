@@ -79,7 +79,7 @@ priv fn run(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Stdi
             continue
         }
         match arg {
-            "-V" | "--version" => { std.sys.Stdio.write_out("riginfo 0.1.1\n")?; return "" },
+            "-V" | "--version" => { std.sys.Stdio.write_out("riginfo 0.1.2\n")?; return "" },
             "-h" | "--help" => { std.sys.Stdio.write_out(usage())?; return "" },
             "--list-logos" => { std.sys.Stdio.write_out("${logo.names()}\n")?; return "" },
             "--theme" | "--preset" | "--logo-quality" | "--logo" | "--logo-type" | "--logo-width" | "--logo-position" | "--logo-padding" |
